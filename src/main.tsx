@@ -253,7 +253,7 @@ function App() {
           </button>
         </div>
       </aside>
-      <main className={tab === "training" ? "practice-page" : undefined}>
+      <main className={tab === "training" ? "practice-page" : tab === "rush" ? "rush-page" : undefined}>
         <header>
           <div>
             <span className="breadcrumb">

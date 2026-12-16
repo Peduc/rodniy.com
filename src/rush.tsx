@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Board } from "./Board";
 import { Piece } from "./Piece";
@@ -6,137 +6,531 @@ import { api } from "./api";
 import { playUci, positionKey } from "../shared/chess";
 import { chooseRush } from "../shared/rush";
 
-const labels:Record<string,string>={new:"Не начато",learning:"Изучаю",repeat:"Повторить",learned:"Закреплено"};
 // Serialize coach requests so rapid card changes cannot start competing engine searches.
-let engineQueue:Promise<any>=Promise.resolve();
-const cache=new Map<string,any>();
-function coach(fen:string, valid:()=>boolean) {
-  const job=engineQueue.catch(()=>{}).then(async()=>{
-    if(!valid()) return null;
-    if(cache.has(fen)) return cache.get(fen);
-    const result=await api("/coach",{fen},undefined,120000);
-    if(cache.size>250) cache.clear();cache.set(fen,result.best);return result.best;
-  });engineQueue=job;return job;
+let engineQueue: Promise<any> = Promise.resolve();
+const cache = new Map<string, any>();
+function coach(fen: string, valid: () => boolean) {
+  const job = engineQueue
+    .catch(() => {})
+    .then(async () => {
+      if (!valid()) return null;
+      if (cache.has(fen)) return cache.get(fen);
+      const result = await api("/coach", { fen }, undefined, 120000);
+      if (cache.size > 250) cache.clear();
+      cache.set(fen, result.best);
+      return result.best;
+    });
+  engineQueue = job;
+  return job;
+}
+function openingId(group: { name: string; color: string }) {
+  return group.color + ":" + group.name;
 }
 export function OpeningRush() {
-  const [groups,setGroups]=useState<any[]>([]), [card,setCard]=useState<any>(null);
-  const [fen,setFen]=useState(""),[last,setLast]=useState<string>();
-  const [phase,setPhase]=useState("loading"),[error,setError]=useState(""),[saveError,setSaveError]=useState("");
-  const [message,setMessage]=useState(""),[correction,setCorrection]=useState<string>();
-  const [done,setDone]=useState(0),[limit,setLimit]=useState(3),[score,setScore]=useState(0);
-  const [filter,setFilter]=useState(""),[mapId,setMapId]=useState(""),[hint,setHint]=useState(false);
-  const [serial,setSerial]=useState(0),[loading,setLoading]=useState(true);
-  const generation=useRef(0),catalog=useRef<any[]>([]),current=useRef<any>(null),best=useRef<any>(null);
-  const lock=useRef(true),assisted=useRef(false),recorded=useRef(false),steps=useRef(0),roundLimit=useRef(3);
-  const pending=useRef<any[]>([]),swipe=useRef(0),seen=useRef(new Set<string>()),draw=useRef(0);
-  const refresh=async()=>{const data=await api("/rush/positions");catalog.current=data;setGroups(data);return data;};
-  useEffect(()=>{
-    let alive=true;
-    refresh().then(data=>{if(alive){setLoading(false);if(data.length) void next(data);else setPhase("empty");}}).catch(e=>{if(alive){setError(e.message);setLoading(false);}});
-    return()=>{alive=false;generation.current++;};
-  },[]);
-  async function prepare(position:string,token:number){
-    const result=await coach(position,()=>token===generation.current);
-    if(token!==generation.current||!result)return;
-    best.current=result;lock.current=false;setPhase("playing");
+  const [groups, setGroups] = useState<any[]>([]),
+    [card, setCard] = useState<any>(null);
+  const [fen, setFen] = useState(""),
+    [last, setLast] = useState<string>();
+  const [phase, setPhase] = useState("loading"),
+    [error, setError] = useState(""),
+    [saveError, setSaveError] = useState("");
+  const [message, setMessage] = useState(""),
+    [correction, setCorrection] = useState<string>();
+  const [done, setDone] = useState(0),
+    [limit, setLimit] = useState(3),
+    [score, setScore] = useState(0);
+  const [filter, setFilter] = useState(""),
+    [hint, setHint] = useState(false);
+  const settings = useRef<HTMLDialogElement>(null);
+  const [glow, setGlow] = useState<{ id: number; bad: boolean }>();
+  const [serial, setSerial] = useState(0),
+    [loading, setLoading] = useState(true);
+  const generation = useRef(0),
+    catalog = useRef<any[]>([]),
+    current = useRef<any>(null),
+    best = useRef<any>(null);
+  const lock = useRef(true),
+    assisted = useRef(false),
+    recorded = useRef(false),
+    steps = useRef(0),
+    roundLimit = useRef(3);
+  const pending = useRef<any[]>([]),
+    swipe = useRef(0),
+    seen = useRef(new Set<string>()),
+    draw = useRef(0);
+  const refresh = async () => {
+    const data = await api("/rush/positions");
+    catalog.current = data;
+    setGroups(data);
+    return data;
+  };
+  useEffect(() => {
+    let alive = true;
+    refresh()
+      .then((data) => {
+        if (alive) {
+          setLoading(false);
+          if (data.length) void next(data);
+          else setPhase("empty");
+        }
+      })
+      .catch((e) => {
+        if (alive) {
+          setError(e.message);
+          setLoading(false);
+        }
+      });
+    return () => {
+      alive = false;
+      generation.current++;
+    };
+  }, []);
+  async function prepare(position: string, token: number) {
+    const result = await coach(position, () => token === generation.current);
+    if (token !== generation.current || !result) return;
+    best.current = result;
+    lock.current = false;
+    setPhase("playing");
   }
-  async function next(data=catalog.current, forcedGroup=filter, forcedVariant=""){
-    if(!data.length)return;
-    const token=++generation.current;
-    const picked=chooseRush(data,current.current?.key,forcedGroup,forcedVariant,seen.current,draw.current++);
-    const key=positionKey(picked.position.fen);
-    if(seen.current.has(key))seen.current.clear();
+  async function next(
+    data = catalog.current,
+    forcedGroup = filter,
+    depth = limit,
+  ) {
+    if (!data.length) return;
+    const token = ++generation.current;
+    const picked = chooseRush(
+      forcedGroup ? data.filter((g) => openingId(g) === forcedGroup) : data,
+      current.current?.key,
+      "",
+      "",
+      seen.current,
+      draw.current++,
+    );
+    const key = positionKey(picked.position.fen);
+    if (seen.current.has(key)) seen.current.clear();
     seen.current.add(key);
-    current.current=picked;setCard(picked);setMapId(picked.group.id);setSerial(n=>n+1);
-    roundLimit.current=limit;steps.current=0;setDone(0);assisted.current=false;recorded.current=false;
-    setHint(false);setCorrection(undefined);setError("");best.current=null;lock.current=true;
-    setFen(picked.position.fen);setLast(picked.position.last);setPhase("thinking");setMessage("Найдите лучший ход");
-    try{await prepare(picked.position.fen,token);}catch(e:any){if(token===generation.current){setError(e.message);setPhase("error");}}
-  }
-  async function flush(){
-    while(pending.current.length){
-      const item=pending.current[0];
-      try{await api("/rush/attempt",item);pending.current=pending.current.filter(x=>x.id!==item.id);}
-      catch{setSaveError("Прогресс пока не сохранён. Повторите сохранение перед уходом со страницы.");return;}
+    current.current = picked;
+    setCard(picked);
+    setGlow(undefined);
+    setSerial((n) => n + 1);
+    roundLimit.current = depth;
+    steps.current = 0;
+    setDone(0);
+    assisted.current = false;
+    recorded.current = false;
+    setHint(false);
+    setCorrection(undefined);
+    setError("");
+    best.current = null;
+    lock.current = true;
+    setFen(picked.position.fen);
+    setLast(picked.position.last);
+    setPhase("thinking");
+    setMessage("Найдите лучший ход");
+    try {
+      await prepare(picked.position.fen, token);
+    } catch (e: any) {
+      if (token === generation.current) {
+        setError(e.message);
+        setPhase("error");
+      }
     }
-    setSaveError("");try{await refresh();}catch{setSaveError("Результат сохранён; карту обновить не удалось.");}
   }
-  function record(correct:boolean){
-    if(recorded.current)return;recorded.current=true;
-    const c=current.current;
-    pending.current.push({id:crypto.randomUUID(),repertoireId:c.group.id,variant:c.variant.id,fen:c.position.fen,correct,assisted:assisted.current});
+  async function flush() {
+    while (pending.current.length) {
+      const item = pending.current[0];
+      try {
+        await api("/rush/attempt", item);
+        pending.current = pending.current.filter((x) => x.id !== item.id);
+      } catch {
+        setSaveError(
+          "Прогресс пока не сохранён. Повторите сохранение перед уходом со страницы.",
+        );
+        return;
+      }
+    }
+    setSaveError("");
+    try {
+      await refresh();
+    } catch {
+      setSaveError("Результат сохранён; карту обновить не удалось.");
+    }
+  }
+  function record(correct: boolean) {
+    if (recorded.current) return;
+    recorded.current = true;
+    const c = current.current;
+    pending.current.push({
+      id: crypto.randomUUID(),
+      repertoireId: c.group.id,
+      variant: c.variant.id,
+      fen: c.position.fen,
+      correct,
+      assisted: assisted.current,
+    });
     void flush();
   }
-  async function move(uci:string){
-    if(lock.current||!best.current)return;
-    lock.current=true;setHint(false);setError("");
-    const token=generation.current;
-    if(uci!==best.current.bestmove){
-      const san=playUci(new Chess(fen),best.current.bestmove).san;
-      setCorrection(best.current.bestmove);setMessage(`Нужно было ${san}. Посмотрите на красную стрелку.`);setPhase("wrong");record(false);return;
+  async function move(uci: string) {
+    if (lock.current || !best.current) return;
+    lock.current = true;
+    setHint(false);
+    setError("");
+    const token = generation.current;
+    setGlow((prev) => ({
+      id: (prev?.id || 0) + 1,
+      bad: uci !== best.current.bestmove,
+    }));
+    if (uci !== best.current.bestmove) {
+      const san = playUci(new Chess(fen), best.current.bestmove).san;
+      setCorrection(best.current.bestmove);
+      setMessage(`Нужно было ${san}. Посмотрите на красную стрелку.`);
+      setPhase("wrong");
+      record(false);
+      return;
     }
-    const c=new Chess(fen);playUci(c,uci);setFen(c.fen());setLast(uci);
-    steps.current++;setDone(steps.current);setScore(n=>n+1);
-    if(steps.current>=roundLimit.current||c.isGameOver()){
-      setPhase("complete");setMessage("Карточка пройдена. Отличная работа!");record(true);return;
+    const c = new Chess(fen);
+    playUci(c, uci);
+    setFen(c.fen());
+    setLast(uci);
+    steps.current++;
+    setDone(steps.current);
+    setScore((n) => n + 1);
+    if (steps.current >= roundLimit.current || c.isGameOver()) {
+      setPhase("complete");
+      setMessage("Карточка пройдена. Отличная работа!");
+      record(true);
+      return;
     }
-    setPhase("reply");setMessage("Верно! Ответ соперника…");
-    try{
-      await new Promise(r=>setTimeout(r,280));
-      const reply=await coach(c.fen(),()=>token===generation.current);
-      if(token!==generation.current||!reply)return;
-      playUci(c,reply.bestmove);setFen(c.fen());setLast(reply.bestmove);
-      if(c.isGameOver()){setPhase("complete");setMessage("Позиция завершена");record(true);return;}
-      setPhase("thinking");setMessage("Верно! Найдите следующий лучший ход");
-      await prepare(c.fen(),token);
-    }catch(e:any){if(token===generation.current){setError(e.message);setPhase("error");}}
-  }
-  async function retry(){
-    const token=++generation.current;setError("");setPhase("thinking");
-    try{
-      const c=new Chess(fen);
-      if(c.turn()!==card.group.color){
-        const reply=await coach(c.fen(),()=>token===generation.current);
-        if(token!==generation.current||!reply)return;
-        playUci(c,reply.bestmove);setFen(c.fen());setLast(reply.bestmove);
+    setPhase("reply");
+    setMessage("Верно! Ответ соперника…");
+    try {
+      await new Promise((r) => setTimeout(r, 280));
+      const reply = await coach(c.fen(), () => token === generation.current);
+      if (token !== generation.current || !reply) return;
+      playUci(c, reply.bestmove);
+      setFen(c.fen());
+      setLast(reply.bestmove);
+      if (c.isGameOver()) {
+        setPhase("complete");
+        setMessage("Позиция завершена");
+        record(true);
+        return;
       }
-      if(c.isGameOver()){setPhase("complete");setMessage("Позиция завершена");record(true);return;}
-      await prepare(c.fen(),token);
-    }catch(e:any){if(token===generation.current){setError(e.message);setPhase("error");}}
+      setPhase("thinking");
+      setMessage("Верно! Найдите следующий лучший ход");
+      await prepare(c.fen(), token);
+    } catch (e: any) {
+      if (token === generation.current) {
+        setError(e.message);
+        setPhase("error");
+      }
+    }
   }
-  const active=groups.find(g=>g.id===mapId)||groups[0];
-  const finished=phase==="wrong"||phase==="complete";
-  return <section className="opening-rush">
-    <div className="rush-title"><div><span className="eyebrow">ЗНАКОМЫЕ ПОЗИЦИИ · КОРОТКИЕ СЕРИИ</span><h1>Дебютный раш</h1><p className="subtle">Чаще то, что встречается в ваших партиях. Ещё чаще — то, где вы ошибаетесь.</p></div><div className="rush-score"><strong>{score}</strong><span>верных ходов<br/>за этот заход</span></div></div>
-    <div className="rush-controls">
-      <label>Подбор<select value={filter} onChange={e=>{setFilter(e.target.value);void next(catalog.current,e.target.value);}}><option value="">Все дебюты · по частоте и ошибкам</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name} · {g.color==="w"?"белые":"чёрные"}</option>)}</select></label>
-      <label>Ваших ходов в карточке<select value={limit} onChange={e=>setLimit(Number(e.target.value))}><option value={3}>3 хода</option><option value={4}>4 хода</option></select></label>
-      <small>Длина применяется к следующей карточке.</small>
-    </div>
-    {loading&&<div className="panel" role="status">Собираем ваши дебюты и частые позиции…</div>}
-    {error&&<div className="error" role="alert">{error} <button onClick={()=>card?retry():refresh().then(data=>{setError("");setLoading(false);if(data.length)void next(data);})}>Повторить</button></div>}
-    {saveError&&<div className="error" role="alert">{saveError} <button onClick={flush}>Сохранить ещё раз</button></div>}
-    {!loading&&!groups.length&&!error&&<div className="panel">Пока нет позиций. Добавьте партии или варианты в репертуар.</div>}
-    {card&&<div className="rush-layout rush-enter" key={serial}>
-      <div className="rush-board-wrap"><div className="rush-board-caption"><span>{card.group.color==="w"?"За белых":"За чёрных"} · ход {new Chess(fen).moveNumber()}</span><span className="rush-steps" aria-label={`Пройдено ${done} из ${roundLimit.current} ходов`}>{Array.from({length:roundLimit.current},(_,i)=><i key={i} className={i<done?"filled":""}/>)}</span></div>
-        <Board fen={fen} orientation={card.group.color} last={last} onMove={move} disabled={phase!=="playing"} hintFrom={hint?best.current?.bestmove.slice(0,2):undefined} correction={correction}/>
+  async function retry() {
+    const token = ++generation.current;
+    setError("");
+    setPhase("thinking");
+    try {
+      const c = new Chess(fen);
+      if (c.turn() !== card.group.color) {
+        const reply = await coach(c.fen(), () => token === generation.current);
+        if (token !== generation.current || !reply) return;
+        playUci(c, reply.bestmove);
+        setFen(c.fen());
+        setLast(reply.bestmove);
+      }
+      if (c.isGameOver()) {
+        setPhase("complete");
+        setMessage("Позиция завершена");
+        record(true);
+        return;
+      }
+      await prepare(c.fen(), token);
+    } catch (e: any) {
+      if (token === generation.current) {
+        setError(e.message);
+        setPhase("error");
+      }
+    }
+  }
+  const finished = phase === "wrong" || phase === "complete";
+  const openings = useMemo(() => {
+    const combined = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        color: string;
+        learned: number;
+        total: number;
+        repeat: number;
+      }
+    >();
+    for (const g of groups) {
+      const id = openingId(g);
+      const entry = combined.get(id) ?? {
+        id,
+        name: g.name,
+        color: g.color,
+        learned: 0,
+        total: 0,
+        repeat: 0,
+      };
+      for (const v of g.variants) {
+        entry.learned += v.progress.learned;
+        entry.total += v.progress.total;
+        entry.repeat += v.progress.repeat;
+      }
+      combined.set(id, entry);
+    }
+    return [...combined.values()];
+  }, [groups]);
+  return (
+    <section className="opening-rush">
+      <div className="rush-title">
+        <h1>Дебютный раш</h1>
+        <span className="rush-score">
+          Верных ходов <strong>{score}</strong>
+        </span>
+        <button
+          className="practice-light"
+          title="Подсветить фигуру"
+          aria-label="Подсветить фигуру"
+          aria-pressed={hint}
+          disabled={phase !== "playing"}
+          onClick={() => {
+            setHint(!hint);
+            assisted.current = true;
+          }}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="21"
+            height="21"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M9 16c0-3-3.5-3.5-3.5-8a6.5 6.5 0 0 1 13 0C18.5 12.5 15 13 15 16Z"
+              fill={hint ? "currentColor" : "none"}
+            />
+            <path d="M9.5 19h5M11 22h2" />
+          </svg>
+        </button>
+        <button
+          className="practice-gear"
+          title="Настройки раша"
+          aria-label="Настройки раша"
+          aria-haspopup="dialog"
+          onClick={() => {
+            settings.current?.querySelector("form")?.reset();
+            settings.current?.showModal();
+          }}
+        >
+          ⚙︎
+        </button>
       </div>
-      <section className="panel rush-card" onTouchStart={e=>{swipe.current=e.touches[0].clientX;}} onTouchEnd={e=>{if(Math.abs(e.changedTouches[0].clientX-swipe.current)>90&&!finished)void next();}}>
-        <span className="eyebrow">{card.variant.prepared?"ПОДГОТОВЛЕННЫЙ ВАРИАНТ":"ИЗ ВАШИХ ПАРТИЙ"}</span>
-        <h2>{card.group.name}</h2><p className="rush-line">{card.variant.name}</p>
-        <div className="rush-frequency"><strong>{card.position.count}</strong><div>раз встречалась стартовая позиция<small>в ваших загруженных партиях</small></div></div>
-        <p className="subtle">Ошибок: {card.position.errors||0} из {card.position.analyzed||0} проверенных случаев (потеря от ½ пешки или упущен / допущен мат).{card.position.count===0?" Это учебная позиция из репертуара.":""}</p>
-        <div className={`rush-feedback ${phase==="wrong"?"wrong":phase==="complete"||phase==="reply"?"correct":""}`} role="status">{message}</div>
-        <div className="rush-engine-status">{phase==="thinking"||phase==="reply"?"● Stockfish думает…":finished?`${done} из ${roundLimit.current} ходов` :"Ваш ход"}</div>
-        <div className="rush-card-actions"><button className="primary" onClick={()=>next()}>{finished?"Следующая позиция":"Пропустить"}</button>{!finished&&<button disabled={phase!=="playing"||hint} onClick={()=>{setHint(true);assisted.current=true;}}>Подсветить фигуру</button>}</div>
-        <details><summary>Как выбираем и проверяем</summary><p>Начинаем с позиций, где у вас больше всего ошибок. Среди них раньше идут более частые и ранние позиции. Чередуем 24 приоритетные позиции без повторов; каждая пятая карточка — подготовленная линия, когда доступны оба источника. Неверные ответы повышают приоритет, успешные снижают.</p><p>Счётчик относится к стартовой позиции, включая перестановки ходов. Ответы проверяются по первому выбору Stockfish (200 000 узлов). Другой хороший ход может с ним не совпасть. Компьютер отвечает по движку.</p></details>
-      </section>
-    </div>}
-    {!!groups.length&&<section className="panel rush-map"><div className="panel-heading"><div><h3>Карта практики</h3><p className="subtle">Выберите дебют и вариант, чтобы сразу открыть карточку.</p></div><span>{groups.reduce((n,g)=>n+g.variants.length,0)} вариантов</span></div>
-      <div className="rush-opening-list">{groups.map(g=><button key={g.id} className={active?.id===g.id?"selected":""} onClick={()=>setMapId(g.id)}><span className="rush-piece-icon"><Piece type="n" color={g.color}/></span><span><b>{g.name}</b><small>{g.color==="w"?"Белыми":"Чёрными"} · {g.count} партий</small></span><span className="rush-mini-track">{g.variants.slice(0,14).map((v:any)=><i key={v.id} className={v.progress.state}/>)}</span></button>)}</div>
-      <div className="rush-legend">{Object.entries(labels).map(([key,label])=><span key={key}><i className={key}/>{label}</span>)}</div>
-      {active&&<div className="rush-variants">{active.variants.map((v:any)=><button key={v.id} className={`rush-variant ${v.progress.state}`} onClick={()=>next(catalog.current,active.id,v.id)}><span className="rush-variant-name">{v.name}</span><small>{v.prepared?"Подготовленная линия":`${v.count} партий · ${Math.round(100*v.count/Math.max(1,active.count))}% этого дебюта`}</small><span className="rush-variant-status">{labels[v.progress.state]} · {v.progress.learned}/{v.progress.total} позиций закреплено</span><progress max={v.progress.total} value={v.progress.learned} aria-label="Закреплённые позиции"/></button>)}</div>}
-      <p className="subtle">Закреплено — карточка из позиции пройдена без подсказки минимум дважды и последняя попытка успешна. Ошибка или подсказка отмечает позицию для повторения. Пропуск ничего не засчитывает. Прогресс сохраняется на этом сервере.</p>
-    </section>}
-  </section>;
+      <dialog
+        className="panel practice-settings"
+        ref={settings}
+        aria-labelledby="rush-settings"
+      >
+        <div className="panel-heading">
+          <h3 id="rush-settings">Настройки раша</h3>
+          <button
+            aria-label="Закрыть настройки"
+            onClick={() => settings.current?.close()}
+          >
+            ×
+          </button>
+        </div>
+        <form
+          key={filter + ":" + limit}
+          className="form-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            const id = String(data.get("opening") || "");
+            const depth = Number(data.get("depth"));
+            setFilter(id);
+            setLimit(depth);
+            settings.current?.close();
+            if (id !== filter) void next(catalog.current, id, depth);
+          }}
+        >
+          <label>
+            Дебют
+            <select name="opening" defaultValue={filter}>
+              <option value="">Все дебюты</option>
+              {openings.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} · {g.color === "w" ? "белые" : "чёрные"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Глубина
+            <select name="depth" defaultValue={limit}>
+              <option value={3}>3 моих хода</option>
+              <option value={4}>4 моих хода</option>
+            </select>
+          </label>
+          <small className="subtle">
+            Глубина изменится со следующей позиции.
+          </small>
+          <button className="primary" type="submit">
+            Применить
+          </button>
+        </form>
+      </dialog>
+      {loading && (
+        <div className="panel" role="status">
+          Собираем ваши дебюты и частые позиции…
+        </div>
+      )}
+      {!loading && !groups.length && !error && (
+        <div className="panel">
+          Пока нет позиций. Добавьте партии или варианты в репертуар.
+        </div>
+      )}
+      {card && (
+        <div className="rush-layout">
+          <div className="rush-board-wrap">
+            <div className="rush-board-caption">
+              <span>
+                {card.group.color === "w" ? "За белых" : "За чёрных"} · ход{" "}
+                {new Chess(fen).moveNumber()}
+              </span>
+              <span
+                className="rush-steps"
+                aria-label={`Пройдено ${done} из ${roundLimit.current} ходов`}
+              >
+                {Array.from({ length: roundLimit.current }, (_, i) => (
+                  <i key={i} className={i < done ? "filled" : ""} />
+                ))}
+              </span>
+            </div>
+            <Board
+              key={serial}
+              fen={fen}
+              orientation={card.group.color}
+              last={last}
+              onMove={move}
+              disabled={phase !== "playing"}
+              hintFrom={hint ? best.current?.bestmove.slice(0, 2) : undefined}
+              correction={correction}
+              feedback={glow}
+            />
+          </div>
+          <div className="rush-side">
+            <section
+              key={serial}
+              className="panel rush-card rush-enter"
+              onTouchStart={(e) => {
+                swipe.current = e.touches[0].clientX;
+              }}
+              onTouchEnd={(e) => {
+                if (
+                  Math.abs(e.changedTouches[0].clientX - swipe.current) > 90 &&
+                  !finished
+                )
+                  void next();
+              }}
+            >
+              <div className="rush-card-actions">
+                <div
+                  className={`rush-feedback ${phase === "wrong" ? "wrong" : phase === "complete" || phase === "reply" ? "correct" : ""}`}
+                  role="status"
+                >
+                  {message}
+                </div>
+                <button className="primary" onClick={() => next()}>
+                  {finished ? "Следующая позиция" : "Пропустить"}
+                </button>
+              </div>
+              <div className="rush-engine-status">
+                {phase === "thinking" || phase === "reply"
+                  ? "Stockfish думает…"
+                  : finished
+                    ? `${done} из ${roundLimit.current} ходов`
+                    : "Ваш ход"}
+              </div>
+              <h2>{card.group.name}</h2>
+              <p className="rush-line">{card.variant.name}</p>
+              <div className="rush-frequency">
+                <span>
+                  {card.variant.prepared ? "Из репертуара" : "Из ваших партий"}{" "}
+                  · встречалось {card.position.count} раз
+                </span>
+                {card.position.analyzed > 0 && (
+                  <span>
+                    Ошибок — {card.position.errors || 0} из{" "}
+                    {card.position.analyzed}
+                  </span>
+                )}
+              </div>
+            </section>
+            <section className="panel rush-map">
+              <div className="panel-heading">
+                <h3>Дебюты</h3>
+                <small>Закреплено в вариантах</small>
+              </div>
+              <div className="rush-opening-list">
+                {openings.map((g) => (
+                  <div
+                    key={g.id}
+                    className={openingId(card.group) === g.id ? "selected" : ""}
+                  >
+                    <span className="rush-piece-icon">
+                      <Piece type="n" color={g.color} />
+                    </span>
+                    <span>
+                      {g.name}
+                      {g.repeat > 0 && <small>Повторить · {g.repeat}</small>}
+                    </span>
+                    <progress
+                      aria-label={g.name}
+                      value={g.learned}
+                      max={g.total || 1}
+                    />
+                    <small>
+                      {g.learned} / {g.total}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+      {error && (
+        <div className="error" role="alert">
+          {error}{" "}
+          <button
+            onClick={() =>
+              card
+                ? retry()
+                : refresh().then((data) => {
+                    setError("");
+                    setLoading(false);
+                    if (data.length) void next(data);
+                  })
+            }
+          >
+            Повторить
+          </button>
+        </div>
+      )}
+      {saveError && (
+        <div className="error" role="alert">
+          {saveError} <button onClick={flush}>Сохранить ещё раз</button>
+        </div>
+      )}
+    </section>
+  );
 }
