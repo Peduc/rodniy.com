@@ -1,5 +1,11 @@
 import { cachedReport, revision, type ReportKind } from "./report-cache.ts";
-import { gameDetail, gameList, personal, search } from "./library.ts";
+import {
+  decisions,
+  gameDetail,
+  gameList,
+  personal,
+  search,
+} from "./library.ts";
 import { fork, type ChildProcess } from "node:child_process";
 import {
   practicePriorities,
@@ -15,6 +21,8 @@ function compute(kind: string, input: any) {
       return gameList(input);
     case "detail":
       return gameDetail(input.id);
+    case "decisions":
+      return decisions(input);
     case "personal":
       return personal(input);
     case "search":

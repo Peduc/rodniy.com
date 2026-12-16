@@ -1,7 +1,8 @@
+import { Decisions } from "./decisions";
 import { PersonalBranches } from "./personal-branches";
 import { VariationSearch } from "./variation-search";
 import { reviewGuide } from "../shared/review-guide";
-import { openingMapRoot, insideOpening } from "../shared/opening-map";
+import { preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
 import { openingCoverage } from "../shared/coverage";
 import { repertoireReply, continuationLine } from "../shared/training-choice";
 import { useEffect, useRef, useState } from "react";
@@ -42,6 +43,7 @@ function sans(moves: string[]) {
 }
 export function Repertoire({ training, target, fail, navigate }: any) {
   const settingsDialog = useRef<HTMLDialogElement>(null);
+  const [fromStart, setFromStart] = useState(false);
   const [exploring, setExploring] = useState(false);
   const [freeContinuation, setFreeContinuation] = useState(false);
   const [sideTab, setSideTab] = useState("moves");
@@ -75,9 +77,24 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   function showBoard() {
     document.getElementById("repertoire-board")?.scrollIntoView({block:"start"});
   }
-  const scopedPractice = !!(training && target?.id === selected && target?.explorerPractice && rep && target?.startPath && insideOpening(openingMapRoot(rep.id, rep.lines), target.startPath));
+  const scopedPractice = !!(training && target?.id === selected && target?.explorerPractice && rep && target?.startPath && openingRoots(rep.id).some(root => insideOpening(root, target.startPath)));
   const personalPractice = scopedPractice && !!target?.personalPractice;
-  const entryPath: string[] = training && target?.id === selected && target?.startPath && rep && (scopedPractice || continuationLine(rep.lines, target.startPath, target.lineId)) ? target.startPath : [];
+  const explicitPath = training && target?.id === selected && target?.startPath && rep && (scopedPractice || continuationLine(rep.lines, target.startPath, target.lineId)) ? target.startPath : null;
+  function startPosition(branch: any, initial = fromStart) {
+    if (!training || !rep) return [];
+    if (!branch) return explicitPath || [];
+    if (explicitPath && (scopedPractice || explicitPath.every((m:string,i:number) => branch.moves[i] === m))) return explicitPath;
+    return initial ? [] : preparedStart(rep.id, branch.moves, rep.color);
+  }
+  const entryPath: string[] = startPosition(rep?.lines.find((l:any)=>l.id===lineId));
+  function chooseLine(id:string) {
+    const branch = rep.lines.find((l:any)=>l.id===id);
+    setLineId(id);
+    setPath(startPosition(branch));
+    setExploring(false);
+    setFreeContinuation(false);
+    setMessage("");
+  }
   const entryApplied = useRef<any>(null);
   const loadVersion = useRef(0);
   const session = useRef(0),
@@ -95,22 +112,21 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }, []);
   useEffect(() => {
     session.current++;
+    entryApplied.current = null;
     setExploring(false);
     setHint(false);
     setFreeContinuation(false);
     setRunning(false);
-    setPath([]);
+    setPendingReply(null);
     setMessage("");
     load()
       .then((r) => {
         if (!r) return;
         setNotes(r.notes);
-        setLineId(
-          r.lines.find((l: any) => l.id === target?.lineId)?.id ||
-            r.lines.find((l: any) => l.id.startsWith("course-v2-"))?.id ||
-            r.lines[0]?.id ||
-            "",
-        );
+        const first = r.lines.find((l:any)=>l.id===target?.lineId) ||
+          r.lines.find((l:any)=>l.id.startsWith("course-v2-")) || r.lines[0];
+        setLineId(first?.id || "");
+        setPath(training && first && !fromStart ? preparedStart(r.id,first.moves,r.color) : []);
       })
       .catch(fail);
     return () => {
@@ -121,7 +137,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     setRunning(false);
     session.current++;
     setPendingReply(null);
-    setPath([]);
+    setPath(entryPath);
+    if (!training) entryApplied.current = null;
     setMapOpen(!training);
   }, [training]);
   useEffect(() => {
@@ -140,7 +157,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     setHint(false);
     setExploring(false);
     setFreeContinuation(false);
-    setPath(target.startPath || []);
+    setPath(target.startPath || startPosition(branch));
     setMode(scopedPractice ? "weighted" : "line");
     setMovement("auto");
     setMapOpen(false);
@@ -227,7 +244,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     const completedLine = rep.lines.find(
       (l: any) => nextPath.join(" ") === l.moves.join(" "),
     );
-    if (completedLine && !scopedPractice && !freeContinuation) {
+    if (completedLine && !entryPath.length && !scopedPractice && !freeContinuation) {
       try {
         await api("/training/line", {
           lineId: completedLine.id,
@@ -421,7 +438,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     setAssisted(mapOpen);
     setHadHelp(mapOpen);
     setHint(false);
-    setMessage("Ваш ход. Подсказки учитываются отдельно.");
+    setMessage("Подсказки учитываются отдельно.");
     setRunning(true);
     if (mode === "due") {
       const sorted = [...rep.lines].sort((a: any, b: any) => {
@@ -429,7 +446,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           bp = priorities.find((p) => p.lineId === b.id)?.mistakes || 0;
         return bp - ap || (a.last || 0) - (b.last || 0);
       });
-      if (sorted[0]) setLineId(sorted[0].id);
+      if (sorted[0]) { setLineId(sorted[0].id); setPath(startPosition(sorted[0])); }
     }
   }
   async function move(m: string) {
@@ -540,14 +557,15 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         requestAnimationFrame(() => document.querySelector(training ? ".practice-toolbar" : "#repertoire-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       }} onTrain={(result: any) => navigate("training", { id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />
   </>;
+  const startPly = training && entryPath.every((m,i)=>m===path[i]) ? entryPath.length : 0;
   const branchStatus = (
       <section className="branch-status" aria-label="Текущая ветка">
         <div>
           <small>СЕЙЧАС ИЗУЧАЕМ</small>
           <strong>{scopedPractice ? `${rep.name} · ${personalPractice ? "Мои партии" : "Lichess"}` : line?.name || rep.name}</strong>
           <span>
-            {Math.ceil((scopedPractice ? Math.max(0, path.length - entryPath.length) : path.length) / 2)} из{" "}
-            {scopedPractice ? length / 2 : Math.ceil((line?.moves.length || 0) / 2)} ходов ·{" "}
+            {Math.ceil((path.length - startPly) / 2)} из{" "}
+            {scopedPractice ? length / 2 : Math.ceil(Math.min(training ? length : Infinity, Math.max(0,(line?.moves.length || 0) - startPly)) / 2)} ходов ·{" "}
             {running
               ? busy
                 ? "Компьютер думает…"
@@ -596,7 +614,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           </select>
           {running
             ? <button onClick={() => explore()}>Ⅱ Пауза</button>
-            : <button className="primary" disabled={busy || !line || rep.id !== selected} onClick={start} title={path.length ? "Начать тренировку с исходной позиции" : "Начать тренировку"}>▶ Старт</button>}
+            : <button className="primary" disabled={busy || !line || rep.id !== selected} onClick={start} title="Начать тренировку">▶ Старт</button>}
           <button className="practice-gear" aria-label="Настройки тренировки" title="Настройки тренировки" aria-haspopup="dialog" onClick={() => settingsDialog.current?.showModal()}>⚙︎</button>
           <dialog ref={settingsDialog} className="panel practice-settings" aria-labelledby="practice-title">
             <div className="panel-heading">
@@ -605,6 +623,18 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </div>
             {running && <button onClick={() => explore()}>Приостановить для изменения настроек</button>}
           <div className="form-row">
+            {!explicitPath && <label>Начальная позиция
+              <select disabled={running} value={fromStart ? "initial" : "prepared"} onChange={e=>{
+                const initial=e.target.value==="initial";
+                setFromStart(initial);
+                setPath(startPosition(line,initial));
+                setExploring(false);
+                setMessage("");
+              }}>
+                <option value="prepared">С позиции выбранного дебюта</option>
+                <option value="initial">С первого хода</option>
+              </select>
+            </label>}
             <label>
               Как выбираем продолжение
               <select
@@ -707,6 +737,10 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         <span className="badge">{rep.lines.length} подготовленных веток</span>
       </div>
       <div className="mobile-board-links"><button className="primary" onClick={showBoard}>К доске ↓</button></div>
+        <Decisions key={"decisions-"+selected} id={selected} onTrain={moves=>{
+          const branch = continuationLine<any>(rep.lines,moves,lineId);
+          navigate("training",{id:selected,lineId:branch?.id,startPath:moves,explorerPractice:!branch,personalPractice:!branch});
+        }} />
         {resources}
       </>}
       {!training && <CoverageMap rep={rep} current={path} explorer={explorer} loading={explorerLoading} error={explorerError}
@@ -726,7 +760,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               {training
                 ? running
                   ? freeContinuation ? "Разбор с компьютером" : "Тренировка идёт"
-                  : exploring ? "Ручной разбор" : "Готовы к практике?"
+                  : exploring ? "Ручной разбор" : path.length && path.join(" ") === entryPath.join(" ") ? "Стартовая позиция" : "Готовы к практике?"
                 : "Исследование позиции"}
             </span>
             <span className={"training-state " + state(record)}>
@@ -764,7 +798,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 setExploring(false);
                 setFreeContinuation(false);
                 setPendingReply(null);
-                setPath([]);
+                setPath(entryPath);
                 setMessage("");
               }}
             >
@@ -772,7 +806,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </button>
           </div>
           <div className="board-hint-actions">
-            {training && !running && (exploring || path.length > 0) && <>
+            {training && !running && (exploring || (path.length > 0 && path.join(" ") !== entryPath.join(" "))) && <>
               <button className="primary" disabled={rep.id !== selected || at(path).isGameOver()} onClick={resumeComputer}>Включить компьютер</button>
               <button disabled={!path.length} onClick={saveLine}>Сохранить ветку</button>
             </>}
@@ -840,8 +874,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 disabled={running}
                 value={lineId}
                 onChange={(e) => {
-                  setLineId(e.target.value);
-                  setPath([]);
+                  chooseLine(e.target.value);
                 }}
               >
                 {rep.lines.map((l: any) => (
@@ -888,9 +921,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                         l.id === lineId ? "branch-card active" : "branch-card"
                       }
                       onClick={() => {
-                        setLineId(l.id);
-                        setPath([]);
-                        setMessage("");
+                        chooseLine(l.id);
                       }}
                     >
                       <strong>{l.name}</strong>

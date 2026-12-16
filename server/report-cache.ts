@@ -12,6 +12,7 @@ const dependencies = {
   review: [...analyzed, "review"],
   priorities: [...opening, "analysis", "review", "repertoire_edges"],
   personal: opening,
+  decisions: [...opening, "analysis"],
   search: opening,
   rush: [...opening, "analysis", "rush_attempts"],
   validate: [...opening, "analysis"],

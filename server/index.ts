@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
 import { queueImport, syncPlan } from "./sync.ts";
 import { report } from "./reports.ts";
-import { openingMapRoot, insideOpening } from "../shared/opening-map.ts";
+import { openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map.ts";
 import express from "express";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
@@ -344,13 +344,18 @@ api.get("/repertoires/:id", (req, res) => {
     ),
   });
 });
+api.get("/repertoires/:id/decisions", async (req, res) => {
+  const rep = one("SELECT id,color FROM repertoires WHERE id=?", req.params.id);
+  if (!rep) return res.status(404).json({ error: "Дебют не найден." });
+  return sendReport(res, await report("decisions", {id:rep.id,color:rep.color}));
+});
 api.post("/repertoires/:id/personal", async (req, res) => {
   const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);
   if (!rep) return res.status(404).json({ error: "Дебют не найден." });
   const b = z.object({ path: z.array(z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)).max(100).optional(), depth: z.number().int().min(1).max(7).default(3) }).parse(req.body);
   const lines = all("SELECT moves FROM lines WHERE repertoire_id=?", rep.id).map((l) => ({ moves: JSON.parse(l.moves) }));
   const root = openingMapRoot(rep.id, lines), prefix = b.path || root;
-  if (!insideOpening(root, prefix)) return res.status(400).json({ error: "Позиция находится вне выбранного дебюта." });
+  if (!openingRoots(rep.id).some(r=>insideOpening(r,prefix))) return res.status(400).json({ error: "Позиция находится вне выбранного дебюта." });
   return sendReport(res, await report("personal", {color:rep.color,prefix,depth:b.depth}));
 });
 api.get("/repertoires/:id/search", async (req, res) => {

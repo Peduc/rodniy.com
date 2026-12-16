@@ -3,7 +3,12 @@ import { all, one } from "./db.ts";
 import { gameFilter, repertoireLinks } from "./analytics.ts";
 import { personalBranches } from "../shared/personal-branches.ts";
 import { matchingPlies } from "../shared/variation-search.ts";
-import { openingMapRoot, insideOpening } from "../shared/opening-map.ts";
+import { openingDecisions } from "../shared/decisions.ts";
+import {
+  openingRoots,
+  openingMapRoot,
+  insideOpening,
+} from "../shared/opening-map.ts";
 import { playUci } from "../shared/chess.ts";
 
 export function gameList(query: any) {
@@ -132,4 +137,21 @@ export function search({
     personalTotal: personal.length,
     games: personal.reduce((n, row) => n + row.games, 0),
   };
+}
+
+export function decisions({ id, color }: { id: string; color: string }) {
+  const roots = openingRoots(id);
+  if (!roots.length) return [];
+  const rows = all(
+    `SELECT m.game_id,m.color,m.uci,m.san,
+      json_extract(a.result,'$.best.bestmove') AS best,
+      json_extract(a.result,'$.recommendation') AS suggestion,
+      json_extract(a.result,'$.severity') AS severity
+    FROM moves m JOIN games g ON g.id=m.game_id
+    LEFT JOIN analysis a ON a.game_id=m.game_id AND a.ply=m.ply AND m.color=g.color
+    WHERE g.color=? AND m.ply<=? ORDER BY m.game_id,m.ply`,
+    color,
+    Math.max(...roots.map((root) => root.length)) + 8,
+  );
+  return openingDecisions(rows, roots, color);
 }

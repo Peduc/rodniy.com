@@ -79,24 +79,10 @@ export function PersonalBranches({ id, name, onTrain }: any) {
                   <span title={"Партий: " + b.games + " из " + data.total}>
                     {percent} <small>({b.games})</small>
                   </span>
-                  <button
-                    className="line-play"
-                    title="Тренировать вариант"
-                    aria-label={"Тренировать вариант " + sequence}
+                  <PlayButton
+                    label={"Тренировать вариант " + sequence}
                     onClick={() => onTrain(b)}
-                  >
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 16 16"
-                      aria-hidden="true"
-                    >
-                      <path
-                        fill="currentColor"
-                        d="M3 2.8Q3 1 4.6 1.9L14 7.1Q15.5 8 14 8.9L4.6 14.1Q3 15 3 13.2Z"
-                      />
-                    </svg>
-                  </button>
+                  />
                 </div>
               );
             })}
@@ -109,5 +95,32 @@ export function PersonalBranches({ id, name, onTrain }: any) {
         <p className="subtle">Нет партий на этой глубине.</p>
       )}
     </details>
+  );
+}
+
+export function PlayButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="line-play"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          fill="none"
+          d="M4 2.5 13 8 4 13.5Z"
+        />
+      </svg>
+    </button>
   );
 }

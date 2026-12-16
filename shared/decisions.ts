@@ -1,0 +1,86 @@
+import { insideOpening } from "./opening-map.ts";
+
+type Played = {
+  game_id: string;
+  uci: string;
+  san: string;
+  color: string;
+  best?: string;
+  suggestion?: string;
+  severity?: string;
+};
+
+function counter() {
+  return { games: 0, analyzed: 0, best: 0, errors: 0 };
+}
+function count(tally: ReturnType<typeof counter>, row: Played) {
+  tally.games++;
+  if (!row.best || !row.suggestion || row.best === "(none)") return;
+  tally.analyzed++;
+  if (row.uci === row.best) tally.best++;
+  if (row.severity) tally.errors++;
+}
+
+function position(path: string[], sans: string[]) {
+  return {
+    ...counter(),
+    path: [...path],
+    sans: [...sans],
+    choices: new Map<string, ReturnType<typeof counter>>(),
+    recommendations: new Map<string, number>(),
+  };
+}
+
+// Rows arrive ordered by game and ply. Only compare decisions after the opening.
+export function openingDecisions(
+  rows: Played[],
+  roots: string[][],
+  color: string,
+) {
+  const positions = new Map<string, ReturnType<typeof position>>();
+  let id = "",
+    path: string[] = [],
+    sans: string[] = [];
+  for (const row of rows) {
+    if (row.game_id !== id) {
+      id = row.game_id;
+      path = [];
+      sans = [];
+    }
+    if (
+      row.color === color &&
+      roots.some((root) => insideOpening(root, path))
+    ) {
+      const key = path.join(" ");
+      const item = positions.get(key) ?? position(path, sans);
+      positions.set(key, item);
+      const choice = item.choices.get(row.san) ?? counter();
+      item.choices.set(row.san, choice);
+      count(item, row);
+      count(choice, row);
+      if (row.best && row.best !== "(none)" && row.suggestion) {
+        item.recommendations.set(
+          row.suggestion,
+          (item.recommendations.get(row.suggestion) ?? 0) + 1,
+        );
+      }
+    }
+    path.push(row.uci);
+    sans.push(row.san);
+  }
+  return [...positions.values()]
+    .sort(
+      (a, b) =>
+        b.games - a.games ||
+        b.errors - a.errors ||
+        a.path.length - b.path.length,
+    )
+    .slice(0, 12)
+    .map(({ choices, recommendations, ...item }) => ({
+      ...item,
+      choices: [...choices]
+        .map(([san, counts]) => ({ san, ...counts }))
+        .sort((a, b) => b.games - a.games),
+      recommendations: [...recommendations].sort((a, b) => b[1] - a[1]),
+    }));
+}
