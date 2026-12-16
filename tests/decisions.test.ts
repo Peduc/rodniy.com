@@ -72,3 +72,36 @@ test("decisions separate engine matches, good alternatives, mistakes and missing
   assert.deepEqual(openingDecisions(rows, [["d2d4"]], "w"), []);
   assert.equal(openingDecisions(rows, [["e2e4"]], "b")[0].analyzed, 0);
 });
+
+test("practice prioritizes repeated errors before limiting the list and ignores sound alternatives", () => {
+  const rows = [];
+  for (const [reply, count, errors] of [
+    ["e5", 144, 0],
+    ["c5", 80, 27],
+    ["e6", 2, 2],
+    ["d5", 18, 6],
+  ] as const) {
+    for (let i = 0; i < count; i++) {
+      const game_id = reply + i;
+      rows.push(
+        { game_id, color: "w", san: "e4", uci: "e2e4" },
+        { game_id, color: "b", san: reply, uci: reply[0] + "7" + reply },
+        {
+          game_id,
+          color: "w",
+          san: "Nf3",
+          uci: "g1f3",
+          best: "d2d4",
+          suggestion: "d4",
+          severity: i < errors ? "inaccuracy" : undefined,
+        },
+      );
+    }
+  }
+  const items = openingDecisions(rows, [["e2e4"]], "w", true);
+  assert.deepEqual(
+    items.map((i) => i.errors),
+    [27, 6, 2],
+  );
+  assert.deepEqual(items[0].path, ["e2e4", "c7c5"]);
+});

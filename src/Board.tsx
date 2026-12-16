@@ -17,6 +17,7 @@ export function Board({
   last,
   hintFrom,
   correction,
+  feedback,
   disabled = false,
 }: {
   fen: string;
@@ -25,6 +26,7 @@ export function Board({
   last?: string;
   hintFrom?: string;
   correction?: string;
+  feedback?: {id:number;bad:boolean} | null;
   disabled?: boolean;
 }) {
   const arrowId = useId().replace(/:/g, "");
@@ -220,6 +222,7 @@ export function Board({
             );
           }),
         )}
+        {feedback && <span key={feedback.id} aria-hidden="true" className={"board-flash"+(feedback.bad?" bad":"")} />}
         {arrow && <svg className="board-correction" viewBox="0 0 800 800" role="img" aria-label="Правильный ход" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:8}}>
           <defs><marker id={arrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ed5555"/></marker></defs>
           <g opacity=".68"><line x1={arrow[0][0]} y1={arrow[0][1]} x2={arrow[1][0]} y2={arrow[1][1]} stroke="#ed5555" strokeWidth="18" strokeLinecap="round" markerEnd={`url(#${arrowId})`} /></g>

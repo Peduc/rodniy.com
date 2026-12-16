@@ -1,3 +1,4 @@
+import { assessMove, hintSquare } from "./assess.ts";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
 import { DatabaseSync } from "node:sqlite";
@@ -347,7 +348,7 @@ api.get("/repertoires/:id", (req, res) => {
 api.get("/repertoires/:id/decisions", async (req, res) => {
   const rep = one("SELECT id,color FROM repertoires WHERE id=?", req.params.id);
   if (!rep) return res.status(404).json({ error: "Дебют не найден." });
-  return sendReport(res, await report("decisions", {id:rep.id,color:rep.color}));
+  return sendReport(res, await report("decisions", {id:rep.id,color:rep.color,practice:req.query.practice==="1"}));
 });
 api.post("/repertoires/:id/personal", async (req, res) => {
   const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);
@@ -471,6 +472,24 @@ api.post("/rush/attempt", async (req, res) => {
   if (!await report("validate", b)) return res.status(400).json({error:"Позиция не найдена в ваших партиях."});
   run("INSERT OR IGNORE INTO rush_attempts VALUES(?,?,?,?,?,?,?)",b.id,b.repertoireId,b.variant,b.fen,+b.correct,+b.assisted,Date.now());
   res.json({saved:true});
+});
+api.post("/hint-square", async(req,res)=>{
+  const fen=z.string().max(150).parse(req.body.fen);
+  let board:Chess;
+  try { board=new Chess(fen); } catch { return res.status(400).json({error:"Некорректная позиция."}); }
+  if(board.isGameOver()) return res.status(400).json({error:"Позиция завершена."});
+  res.json({from:await hintSquare(board.fen())});
+});
+api.post("/assess", async(req,res)=>{
+  const {fen,played}=z.object({fen:z.string().max(150),played:z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)}).parse(req.body);
+  let board:Chess;
+  try {
+    board=new Chess(fen);
+    if(uci(playUci(new Chess(board.fen()),played))!==played) throw Error();
+  } catch {
+    return res.status(400).json({error:"Проверьте позицию и ход."});
+  }
+  res.json(await assessMove(board.fen(),played));
 });
 let coachBusy = false;
 api.post("/coach", async (req, res) => {

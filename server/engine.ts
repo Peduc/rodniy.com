@@ -33,10 +33,11 @@ export class Engine {
   listeners = new Set<(s: string) => void>();
   engine = "";
   dead = false;
-  constructor() {
+  constructor(private readonly lite = false) {
     const dir = resolve("node_modules/stockfish/src");
     const file = readdirSync(dir).find(
-      (f) => /^stockfish-.*single.*\.js$/.test(f) && !f.includes("lite"),
+      (f) =>
+        /^stockfish-.*single.*\.js$/.test(f) && f.includes("lite") === lite,
     );
     if (!file) throw new Error("Файл Stockfish не найден.");
     this.child = spawn(process.execPath, [resolve(dir, file)], {
@@ -92,9 +93,13 @@ export class Engine {
       () => this.send("uci"),
     );
     this.listeners.delete(fn);
-    if (this.engine && setting(engineSetting, "") !== this.engine)
-      setSetting(engineSetting, this.engine);
-    this.send("setoption name Hash value 64");
+    if (this.lite) this.engine += " (lite)";
+    if (
+      this.engine &&
+      setting(this.lite ? liteSetting : engineSetting, "") !== this.engine
+    )
+      setSetting(this.lite ? liteSetting : engineSetting, this.engine);
+    this.send("setoption name Hash value " + (this.lite ? 16 : 64));
     this.send("setoption name Threads value 1");
     await this.wait(
       (s) => s === "readyok",
@@ -229,19 +234,25 @@ function engineKey(
         package: stockfishVersion,
         nodes,
         root,
-        hash: 64,
+        hash: engine.endsWith(" (lite)") ? 16 : 64,
         threads: 1,
       }),
     )
     .digest("hex");
 }
 
-export function cachedCoach(fen: string, nodes: number): Search | undefined {
-  const engine = setting(engineSetting, "");
+const liteSetting = engineSetting + ":lite";
+export function cachedCoach(
+  fen: string,
+  nodes: number,
+  lite = false,
+  root?: string,
+): Search | undefined {
+  const engine = setting(lite ? liteSetting : engineSetting, "");
   if (!engine) return;
   const cached = one(
     "SELECT result FROM engine_cache WHERE key=?",
-    engineKey(engine, fen, nodes),
+    engineKey(engine, fen, nodes, root),
   );
   if (cached) return JSON.parse(cached.result);
 }

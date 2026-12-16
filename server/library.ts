@@ -139,7 +139,15 @@ export function search({
   };
 }
 
-export function decisions({ id, color }: { id: string; color: string }) {
+export function decisions({
+  id,
+  color,
+  practice,
+}: {
+  id: string;
+  color: string;
+  practice?: boolean;
+}) {
   const roots = openingRoots(id);
   if (!roots.length) return [];
   const rows = all(
@@ -153,5 +161,5 @@ export function decisions({ id, color }: { id: string; color: string }) {
     color,
     Math.max(...roots.map((root) => root.length)) + 8,
   );
-  return openingDecisions(rows, roots, color);
+  return openingDecisions(rows, roots, color, practice);
 }

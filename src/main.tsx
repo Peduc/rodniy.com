@@ -274,6 +274,55 @@ function App() {
           </div>
         )}
         {reconnecting && <p className="notice" role="status">Восстанавливаем связь. Обновим данные автоматически.</p>}
+        {tab === "overview" && (
+          <Overview
+            navigate={navigate}
+            fail={fail}
+            filters={filters}
+            setFilters={setFilters}
+          />
+        )}
+        {tab === "games" &&
+          (target?.gameId ? (
+            <GameDetail
+              id={target.gameId}
+              initialPly={target.ply}
+              navigate={navigate}
+              fail={fail}
+            />
+          ) : (
+            <Games
+              filters={filters}
+              setFilters={setFilters}
+              navigate={navigate}
+              fail={fail}
+            />
+          ))}
+        {tab === "review" && (
+          <Review
+            filters={filters}
+            setFilters={setFilters}
+            navigate={navigate}
+            fail={fail}
+          />
+        )}
+        {(tab === "repertoire" || tab === "training") && (
+          <Repertoire
+            training={tab === "training"}
+            target={target}
+            fail={fail}
+            navigate={navigate}
+          />
+        )}
+        {tab === "rush" && <OpeningRush />}
+        {tab === "settings" && settings && (
+          <Settings
+            value={settings}
+            jobs={jobs}
+            refresh={refresh}
+            fail={fail}
+          />
+        )}
         {sync && (sync.import || sync.games.total > 0) && (
           <section className={working || sync.import?.status === "failed" ? "sync-status busy" : "sync-status"} aria-label="Синхронизация партий">
             <div className="sync-heading">
@@ -340,55 +389,6 @@ function App() {
               </div>
             </div>
           </section>
-        )}
-        {tab === "overview" && (
-          <Overview
-            navigate={navigate}
-            fail={fail}
-            filters={filters}
-            setFilters={setFilters}
-          />
-        )}
-        {tab === "games" &&
-          (target?.gameId ? (
-            <GameDetail
-              id={target.gameId}
-              initialPly={target.ply}
-              navigate={navigate}
-              fail={fail}
-            />
-          ) : (
-            <Games
-              filters={filters}
-              setFilters={setFilters}
-              navigate={navigate}
-              fail={fail}
-            />
-          ))}
-        {tab === "review" && (
-          <Review
-            filters={filters}
-            setFilters={setFilters}
-            navigate={navigate}
-            fail={fail}
-          />
-        )}
-        {(tab === "repertoire" || tab === "training") && (
-          <Repertoire
-            training={tab === "training"}
-            target={target}
-            fail={fail}
-            navigate={navigate}
-          />
-        )}
-        {tab === "rush" && <OpeningRush />}
-        {tab === "settings" && settings && (
-          <Settings
-            value={settings}
-            jobs={jobs}
-            refresh={refresh}
-            fail={fail}
-          />
         )}
         <footer>
           Rodniy / Chess <span>Осмысленная практика. Ход за ходом.</span>

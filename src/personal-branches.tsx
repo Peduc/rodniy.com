@@ -35,11 +35,8 @@ export function PersonalBranches({ id, name, onTrain }: any) {
       })
       .join(" ");
   return (
-    <details
-      className="panel personal-branches"
-      open={!window.matchMedia("(max-width: 850px)").matches}
-    >
-      <summary title={name}>Частые варианты из моих партий</summary>
+    <section className="panel personal-branches">
+      <h3>Частые варианты из моих партий</h3>
       <div className="personal-head">
         <span className="subtle">
           {name}
@@ -94,7 +91,7 @@ export function PersonalBranches({ id, name, onTrain }: any) {
       ) : (
         <p className="subtle">Нет партий на этой глубине.</p>
       )}
-    </details>
+    </section>
   );
 }
 

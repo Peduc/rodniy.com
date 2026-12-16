@@ -2185,8 +2185,6 @@ html {
 .square.hint-piece .piece { filter: drop-shadow(0 0 6px #fff19b); }
 
 .board-hint-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
-.board-opening-map > summary { cursor: pointer; font-size: 19px; font-weight: 700; }
-.board-opening-map[open] > summary { margin-bottom: 18px; }
 .board-opening-map .compact-map-options { grid-template-columns: 1fr; }
 .board-opening-map .compact-map-option:disabled { opacity: 1; cursor: default; }
 .review-ratings { display: flex; flex-wrap: wrap; gap: 8px 18px; }
@@ -2259,7 +2257,6 @@ html {
 .variation-search-hit { border-top: 1px solid var(--line); padding: 16px 0; }
 .variation-search-sequence { line-height: 2; overflow-wrap: anywhere; }
 .search-match { background: #655b25; color: #fff2a5; border-radius: 4px; padding: 3px 5px; }
-.personal-branches summary { font-size: 18px; font-weight: 700; cursor: pointer; }
 .personal-branches .panel-heading { gap: 16px; }
 .personal-branches label { min-width: 140px; }
 .personal-branch-list { max-height: 360px; overflow-y: auto; scrollbar-gutter: stable; }
@@ -2429,8 +2426,7 @@ html {
 /* Keep the board in the first viewport, even during background sync. */
 .practice-page { display:flex; flex-direction:column; }
 .practice-page > header { height:52px; margin-bottom:12px; }
-.practice-page > .sync-status { order:1; }
-.practice-page > footer { order:2; }
+.layout main > .sync-status { margin-top:24px; }
 .practice-toolbar { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
 .practice-toolbar > select { flex:1; min-width:0; margin:0; height:44px; font-weight:650; }
 .practice-toolbar > button { height:44px; padding:0 16px; }
@@ -2455,7 +2451,7 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
   .practice-page .trainer-tab-body { height:clamp(360px,100dvh - 360px,650px); }
 }
 .panel:is(.personal-branches,.board-opening-map) { padding:12px 14px; margin-bottom:12px; }
-.panel:is(.personal-branches,.board-opening-map) > summary { font-size:16px; line-height:1.45; margin:0; }
+.panel:is(.personal-branches,.board-opening-map) > h3 { font-size:16px; line-height:1.45; margin:0; }
 .board-opening-map .compact-map-path { margin:8px 0; gap:4px; min-height:0; }
 .board-opening-map .compact-map-path button { padding:5px 7px; font-size:12px; }
 .board-opening-map .compact-map-options { margin-top:8px; gap:5px; }
@@ -2527,4 +2523,33 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
   .decision-detail tr th { grid-column:1/-1; font-size:13px; }
   .decision-detail tr :is(th,td) { border:0; padding:2px; }
   .decision-detail td::before { content:attr(data-label) " "; color:var(--muted); }
+}
+
+.board-flash {
+  position:absolute; inset:0; z-index:7; pointer-events:none; border-radius:inherit;
+  --glow:70 192 95;
+  background:rgb(var(--glow) / .14);
+  box-shadow:inset 0 0 38px 7px rgb(var(--glow) / .66),inset 0 0 0 3px rgb(var(--glow) / .85);
+  animation:position-glow 690ms ease-out forwards;
+}
+.board-flash.bad { --glow:232 63 58; }
+@keyframes position-glow { 0% { opacity:0; } 18% { opacity:1; } 100% { opacity:0; } }
+@media(prefers-reduced-motion:reduce){ .board-flash { display:none; } }
+.stockfish-feedback { font-size:13px; font-weight:600; color:#286336; line-height:1.25; }
+.stockfish-feedback.bad { color:#a12823; }
+[data-theme="dark"] .stockfish-feedback { color:#a8d992; }
+[data-theme="dark"] .stockfish-feedback.bad { color:#ffa29a; }
+
+@media(max-width:600px) {
+  .practice-page .board-top .stockfish-feedback { font-size:11px; }
+  .practice-page .board-controls button { padding-inline:8px; }
+}
+.practice-toolbar .practice-light { display:grid; place-items:center; width:44px; flex:none; padding:0; }
+.practice-toolbar .practice-light[aria-pressed="true"] { color:#916200; background:#ffefc2; border-color:#e0b440; }
+[data-theme="dark"] .practice-toolbar .practice-light[aria-pressed="true"] { color:#ffdc77; background:#514528; border-color:#aa8733; }
+.practice-page .board-hint-actions:empty { display:none; }
+@media(max-width:850px){
+  .practice-page .chess-layout > section:first-child > .board-opening-map {order:2;}
+  .practice-toolbar {gap:5px;}
+  .practice-toolbar > select {font-size:14px;}
 }

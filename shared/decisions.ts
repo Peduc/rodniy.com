@@ -36,6 +36,7 @@ export function openingDecisions(
   rows: Played[],
   roots: string[][],
   color: string,
+  practice = false,
 ) {
   const positions = new Map<string, ReturnType<typeof position>>();
   let id = "",
@@ -69,13 +70,18 @@ export function openingDecisions(
     sans.push(row.san);
   }
   return [...positions.values()]
+    .filter((p) => !practice || p.errors > 0)
     .sort(
       (a, b) =>
+        (practice
+          ? b.errors - a.errors ||
+            b.errors / (b.analyzed + 5) - a.errors / (a.analyzed + 5)
+          : 0) ||
         b.games - a.games ||
         b.errors - a.errors ||
         a.path.length - b.path.length,
     )
-    .slice(0, 12)
+    .slice(0, practice ? 40 : 12)
     .map(({ choices, recommendations, ...item }) => ({
       ...item,
       choices: [...choices]

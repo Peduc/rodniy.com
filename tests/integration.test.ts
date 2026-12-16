@@ -69,6 +69,13 @@ test("private API, authenticated PGN import, real Stockfish worker, review, expo
   assert.equal(game.moves[2].analysis.played.score.type, "mate");
   assert.ok(game.moves[2].analysis.played.score.value < 0);
   assert.equal(game.moves[2].analysis.cpLoss, null);
+  const check = await request("/assess",{fen:game.moves[2].fen,played:game.moves[2].uci});
+  const hint = await request("/hint-square",{fen:game.moves[2].fen});
+  assert.equal(hint.data.from,game.moves[2].analysis.best.bestmove.slice(0,2));
+  assert.equal(check.data.source,"saved");
+  assert.equal(check.data.severity,"blunder");
+  assert.equal(check.data.best,game.moves[2].analysis.recommendation);
+  assert.equal((await request("/assess",{fen:game.moves[2].fen,played:"a1a8"})).status,400);
   const review = (await request("/review")).data;
   assert.ok(review.some((x: any) => x.gameId === id && x.ply === 3));
   assert.equal(review.find((x: any) => x.gameId === id && x.ply === 3).lastMove, "e7e5");
