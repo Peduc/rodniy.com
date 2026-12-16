@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Chess } from "chess.js";
 import { Board } from "./Board";
-import { api, date, status } from "./api";
+import { api, ApiError, date, status } from "./api";
 import { Games, Review, GameDetail } from "./games";
 import { Repertoire } from "./repertoire";
 import "./style.css";
@@ -82,38 +82,68 @@ function App() {
       setPassword("");
     } catch (e) { fail(e); }
   }
-  const refresh = async () => {
-    const [s, j, progress] = await Promise.all([
-      api("/settings"),
-      api("/jobs"),
-      api("/sync-status"),
-    ]);
-    setSync(progress);
-    setSettings(s);
-    setJobs(j);
-  };
-  useEffect(() => {
-    api("/session").then(setSession).catch(fail);
-  }, []);
-  useEffect(() => {
-    if (!session?.authenticated) return;
-    refresh().catch(fail);
-  }, [session?.authenticated]);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(n => n + 1);
   const working = sync?.active > 0 || ["queued", "running"].includes(sync?.import?.status);
+  const details = tab === "settings";
   useEffect(() => {
-    if (!session?.authenticated) return;
-    const poll = () => { if (!document.hidden) refresh().catch(fail); };
-    const id = setInterval(poll, working ? 5000 : 60000);
+    if (session && !session.authenticated) return;
+    let stopped = false, pending = false, failures = 0, timer: number;
+    async function poll() {
+      if (pending || stopped || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
+      let delay = 60000;
+      try {
+        if (!session) {
+          const current = await api("/session", undefined, "GET", 15000);
+          if (!stopped) setSession(current);
+        } else {
+          const read = (path: string) => api(path, undefined, "GET", 15000);
+          const [progress, profile, recent] = await Promise.all([
+            read("/sync-status"),
+            details || !settings ? read("/settings") : null,
+            details ? read("/jobs") : null,
+          ]);
+          if (stopped) return;
+          setSync(progress);
+          if (profile) setSettings(profile);
+          if (recent) setJobs(recent);
+          if (progress.active || ["queued","running"].includes(progress.import?.status) || details)
+            delay = 5000;
+        }
+        failures = 0;
+        if (!stopped) setReconnecting(false);
+      } catch (e) {
+        if (stopped) return;
+        if (e instanceof ApiError && e.status === 401) {
+          setReconnecting(false);
+          setSession(null);
+          return;
+        }
+        failures++;
+        delay = Math.min(30000, 2000 * 2 ** (failures - 1));
+        if (failures >= 2) setReconnecting(true);
+      } finally {
+        pending = false;
+        if (!stopped) timer = window.setTimeout(poll, delay);
+      }
+    }
+    void poll();
     document.addEventListener("visibilitychange", poll);
+    window.addEventListener("online", poll);
     return () => {
-      clearInterval(id);
+      stopped = true;
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("online", poll);
     };
-  }, [session?.authenticated, working]);
+  }, [session, details, revision, !!settings]);
   if (!session)
     return (
       <div className="app-loading" role="status">
-        Rodniy / Chess · Загружаем мастерскую…
+        Rodniy / Chess · {reconnecting ? "Восстанавливаем связь…" : "Загружаем мастерскую…"}
       </div>
     );
   if (!session.authenticated)
@@ -243,6 +273,7 @@ function App() {
             </button>
           </div>
         )}
+        {reconnecting && <p className="notice" role="status">Восстанавливаем связь. Обновим данные автоматически.</p>}
         {sync && (sync.import || sync.games.total > 0) && (
           <section className={working || sync.import?.status === "failed" ? "sync-status busy" : "sync-status"} aria-label="Синхронизация партий">
             <div className="sync-heading">
