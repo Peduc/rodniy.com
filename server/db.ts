@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Chess } from "chess.js";
 import { randomUUID } from "node:crypto";
+import { curriculum } from "../shared/curriculum.ts";
 import { lineNotes } from "../shared/line-notes.ts";
 import { repertoires } from "../shared/repertoires.ts";
 import { positionKey, uci, playUci } from "../shared/chess.ts";
@@ -100,6 +101,34 @@ if (!setting("seeded", false))
       });
     }
     setSetting("seeded", true);
+  });
+// Add new lessons once without replacing user lines, preferences or training history.
+if (!setting("curriculum-v2", false))
+  transaction(() => {
+    curriculum.forEach((lesson, index) => {
+      const c = new Chess();
+      const moves: string[] = [];
+      for (const san of lesson.san.split(" ")) {
+        const position = positionKey(c.fen());
+        const move = uci(c.move(san));
+        moves.push(move);
+        run(
+          "INSERT OR IGNORE INTO repertoire_edges VALUES(?,?,?,0)",
+          lesson.id,
+          position,
+          move,
+        );
+      }
+      run(
+        "INSERT OR IGNORE INTO lines VALUES(?,?,?,?,?)",
+        "course-v2-" + index,
+        lesson.id,
+        (lesson.kind ? lesson.kind + ": " : "Разбор: ") + lesson.name,
+        JSON.stringify(moves),
+        "Идея: " + lesson.idea + "\n\nНа что обратить внимание: " + lesson.trap,
+      );
+    });
+    setSetting("curriculum-v2", true);
   });
 export function enqueue(kind: string, payload: any) {
   const id = randomUUID();

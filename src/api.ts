@@ -1,5 +1,6 @@
-export async function api(path: string, body?: any, method?: string) {
+export async function api(path: string, body?: any, method?: string, timeoutMs?: number) {
   const r = await fetch("/chess/api" + path, {
+    signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     method: method || (body ? "POST" : "GET"),
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,

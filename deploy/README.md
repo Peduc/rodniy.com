@@ -86,3 +86,31 @@ To roll back code, check out the previous release commit and rebuild. Review mig
 - Monitor disk usage and back up before pruning caches or historical results.
 - Secrets are environment variables in `.env` (ignored by Git), not encrypted in the container image. Protect the file and server access.
 - Rotating the owner password should be accompanied by deleting existing session rows or restoring a clean session table, so prior sessions cannot continue.
+
+## GitHub releases on one x86 VPS
+
+Install the checkout in /opt/rodniy with the production .env described above.
+The Chess workflow tests the container and publishes stable and commit tags
+on main. For private images log in to ghcr.io on the host as root with
+a read:packages token via docker login --password-stdin. No server SSH key
+is needed in Actions.
+
+Before first start, transfer a fresh online backup over SSH to a protected
+directory. Restore into the empty volume as the container user before
+running the updater. Replace /root/import.sqlite with the actual path.
+
+    export CHESS_IMAGE=ghcr.io/peduc/rodniy.com:stable
+    docker pull "$CHESS_IMAGE"
+    docker compose run --rm --no-deps -T web sh -ec 'cat > /tmp/import.sqlite && node --import tsx scripts/restore.ts /tmp/import.sqlite && node -e "const db=new (require(\"node:sqlite\").DatabaseSync)(process.env.DATABASE_PATH); db.exec(\"DELETE FROM sessions\"); console.log(db.prepare(\"SELECT analysis_status,count(*) FROM games GROUP BY analysis_status\").all())"' < /root/import.sqlite
+    bash deploy/update.sh
+    bash deploy/update.sh backup
+    install -m 0644 deploy/chess.cron /etc/cron.d/rodniy
+
+Verify counts, enable provider daily backups covering the Docker data directory,
+and start proxy after DNS as above. The cron job checks stable every ten minutes
+and creates daily local SQLite copies. Monitor logs and disk usage. For changes
+to compose, cron or proxy configuration, update the host files separately.
+Run bash deploy/update.sh rollback to pause updates and return to the previous
+image. Failed starts also pause updates. Check schema compatibility before
+releasing migrations. The script never reverts data. After resolving a failure
+move data/releases/paused aside and rerun the updater.

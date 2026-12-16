@@ -1,3 +1,8 @@
+import { rushCatalog } from "./rush-catalog.ts";
+import { diverseReviewQueue } from "../shared/review-queue.ts";
+import { personalBranches } from "../shared/personal-branches.ts";
+import { matchingPlies } from "../shared/variation-search.ts";
+import { openingMapRoot, insideOpening } from "../shared/opening-map.ts";
 import express from "express";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
@@ -14,11 +19,12 @@ import {
   rebuildEdges,
   transaction,
 } from "./db.ts";
-import { defaults } from "./engine.ts";
+import { Engine, defaults } from "./engine.ts";
 import { username, explorer, ratings, speeds } from "./providers.ts";
 import { importGame, queueAnalysis } from "./importer.ts";
 import {
   statistics,
+  positionMotifs,
   gameFilter,
   repertoireLinks,
   practicePriorities,
@@ -193,6 +199,20 @@ api.post("/import/pgn", (req, res) => {
     queueAnalysis(g.id, setting("analysis", defaults));
   res.json({ results });
 });
+api.get("/sync-status", (req, res) => {
+  const latest = one(
+    "SELECT status,progress,total,error FROM jobs WHERE kind='import' ORDER BY created DESC,rowid DESC LIMIT 1",
+  );
+  const counts = one(`SELECT COUNT(*) AS total,
+    COALESCE(SUM(analysis_status='complete'),0) AS done,
+    COALESCE(SUM(analysis_status='running'),0) AS running,
+    COALESCE(SUM(analysis_status='failed'),0) AS failed
+    FROM games`);
+  const active = one(
+    "SELECT COUNT(*) AS count FROM jobs WHERE kind='analysis' AND status IN ('queued','running')",
+  );
+  res.json({ import: latest || null, games: counts, active: active.count });
+});
 api.get("/jobs", (req, res) =>
   res.json(
     all("SELECT * FROM jobs ORDER BY created DESC LIMIT 100").map((j) => ({
@@ -296,12 +316,15 @@ api.get("/review", (req, res) => {
     extra += " AND json_extract(a.result,'$.category')=?";
     args.push(req.query.category);
   }
-  res.json(
-    all(
-      `SELECT g.id AS gameId,g.date,g.opponent,g.color,g.opening,g.url,m.*,a.result,r.due,r.attempts FROM review r JOIN games g ON g.id=r.game_id JOIN moves m ON m.game_id=r.game_id AND m.ply=r.ply JOIN analysis a ON a.game_id=r.game_id AND a.ply=r.ply WHERE ${f.sql}${extra} ORDER BY r.due,g.date LIMIT 200`,
+  const candidates = all(
+      `SELECT g.id AS gameId,g.date,g.opponent,g.rating,g.opponent_rating,g.color,g.opening,g.url,m.*,(SELECT previous.uci FROM moves previous WHERE previous.game_id=m.game_id AND previous.ply=m.ply-1 AND previous.color<>m.color) AS lastMove,a.result,r.due,r.attempts FROM review r JOIN games g ON g.id=r.game_id JOIN moves m ON m.game_id=r.game_id AND m.ply=r.ply JOIN analysis a ON a.game_id=r.game_id AND a.ply=r.ply WHERE ${f.sql}${extra} ORDER BY g.date DESC,g.id,m.ply`,
       ...args,
-    ).map((m) => ({ ...m, analysis: JSON.parse(m.result) })),
-  );
+    );
+  const matching = req.query.tactic
+    ? candidates.filter((m) => positionMotifs(m.gameId, m.ply, m.fen, m.result).includes(String(req.query.tactic)))
+    : candidates;
+  res.json(diverseReviewQueue(matching).map((m) => ({ ...m, analysis: JSON.parse(m.result) })));
+
 });
 api.post("/review/:id/:ply", (req, res) => {
   const r = one(
@@ -365,6 +388,55 @@ api.get("/repertoires/:id", (req, res) => {
       r.id,
     ),
   });
+});
+api.post("/repertoires/:id/personal", (req, res) => {
+  const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);
+  if (!rep) return res.status(404).json({ error: "Дебют не найден." });
+  const b = z.object({ path: z.array(z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)).max(100).optional(), depth: z.number().int().min(1).max(7).default(3) }).parse(req.body);
+  const lines = all("SELECT moves FROM lines WHERE repertoire_id=?", rep.id).map((l) => ({ moves: JSON.parse(l.moves) }));
+  const root = openingMapRoot(rep.id, lines), prefix = b.path || root;
+  if (!insideOpening(root, prefix)) return res.status(400).json({ error: "Позиция находится вне выбранного дебюта." });
+  const games = new Map<string, any>();
+  for (const r of all("SELECT g.id,m.uci,m.san FROM games g JOIN moves m ON m.game_id=g.id WHERE g.color=? AND m.ply<=100 ORDER BY g.id,m.ply", rep.color)) {
+    if (!games.has(r.id)) games.set(r.id, { id: r.id, moves: [], sans: [] });
+    games.get(r.id).moves.push(r.uci); games.get(r.id).sans.push(r.san);
+  }
+  res.json(personalBranches([...games.values()], prefix, b.depth));
+});
+api.get("/repertoires/:id/search", (req, res) => {
+  const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);
+  if (!rep) return res.status(404).json({ error: "Дебют не найден." });
+  const query = z.string().trim().min(2).max(100).parse(req.query.q);
+  const lines = all("SELECT * FROM lines WHERE repertoire_id=?", rep.id).map((l) => ({ ...l, moves: JSON.parse(l.moves) }));
+  const root = openingMapRoot(rep.id, lines);
+  const prepared: any[] = [];
+  for (const line of lines) {
+    const c = new Chess();
+    const sans = line.moves.map((m: string) => playUci(c, m).san);
+    const matches = matchingPlies(sans, query);
+    if (!matches.length && line.name.toLowerCase().includes(query.toLowerCase())) matches.push(Math.min(root.length, line.moves.length));
+    for (const ply of matches) prepared.push({ lineId: line.id, name: line.name, path: line.moves.slice(0, ply), sans: sans.slice(0, ply), ply });
+  }
+  const games = new Map<string, any[]>();
+  for (const row of all("SELECT g.id,g.date,m.uci,m.san,m.ply FROM games g JOIN moves m ON m.game_id=g.id WHERE g.color=? AND m.ply<=40 ORDER BY g.date DESC,g.id,m.ply", rep.color)) {
+    if (!games.has(row.id)) games.set(row.id, []);
+    games.get(row.id)!.push(row);
+  }
+  const found = new Map<string, any>();
+  for (const rows of games.values()) {
+    const moves = rows.map((r) => r.uci);
+    if (!insideOpening(root, moves)) continue;
+    const sans = rows.map((r) => r.san);
+    for (const ply of matchingPlies(sans, query).filter((p) => p >= root.length)) {
+      const path = moves.slice(0, ply), key = path.join(" ");
+      if (!found.has(key)) found.set(key, { path, sans: sans.slice(0, ply), ply, games: 0, date: rows[0].date, gameId: rows[0].id,
+        lineId: lines.find((l) => path.every((m, i) => l.moves[i] === m))?.id });
+      found.get(key).games++;
+    }
+  }
+  const personal = [...found.values()].sort((a, b) => b.games - a.games);
+  res.json({ prepared: prepared.slice(0, 30), personal: personal.slice(0, 30), preparedTotal: prepared.length, personalTotal: personal.length,
+    games: personal.reduce((n, row) => n + row.games, 0) });
 });
 api.put("/repertoires/:id", (req, res) => {
   run(
@@ -465,6 +537,32 @@ api.get("/repertoires/:id/pgn", (req, res) => {
         })
         .join("\n\n"),
     );
+});
+api.get("/rush/positions", (_req, res) => res.json(rushCatalog()));
+api.post("/rush/attempt", (req, res) => {
+  const b = z.object({ id:z.string().uuid(), repertoireId:z.string().max(100), variant:z.string().max(100), fen:z.string().max(150), correct:z.boolean(), assisted:z.boolean() }).parse(req.body);
+  new Chess(b.fen);
+  const group=rushCatalog().find(g=>g.id===b.repertoireId);
+  if (!group?.variants.some((v:any)=>v.id===b.variant && v.positions.some((p:any)=>positionKey(p.fen)===positionKey(b.fen)))) return res.status(400).json({error:"Позиция не найдена в ваших партиях."});
+  run("INSERT OR IGNORE INTO rush_attempts VALUES(?,?,?,?,?,?,?)",b.id,b.repertoireId,b.variant,b.fen,+b.correct,+b.assisted,Date.now());
+  res.json({saved:true});
+});
+let coachBusy = false;
+api.post("/coach", async (req, res) => {
+  const fen = z.string().max(150).parse(req.body.fen);
+  try { new Chess(fen); } catch { return res.status(400).json({ error: "Некорректная позиция." }); }
+  if (coachBusy) return res.status(429).json({ error: "Компьютер завершает предыдущий совет. Повторите через несколько секунд." });
+  coachBusy = true;
+  let engine: Engine | undefined;
+  try {
+    engine = new Engine();
+    await engine.init();
+    const best = await engine.search(fen, 200000);
+    res.json({ fen, best });
+  } finally {
+    engine?.close();
+    coachBusy = false;
+  }
 });
 api.get("/explorer", async (req, res) => {
   const fen = z.string().parse(req.query.fen);
@@ -568,6 +666,7 @@ api.get("/export", (req, res) => {
     "position_notes",
     "training",
     "training_events",
+    "rush_attempts",
     "line_training",
     "review",
   ];

@@ -1,9 +1,21 @@
+import { PersonalBranches } from "./personal-branches";
+import { VariationSearch } from "./variation-search";
+import { reviewGuide } from "../shared/review-guide";
+import { openingMapRoot, insideOpening } from "../shared/opening-map";
+import { openingCoverage } from "../shared/coverage";
+import { repertoireReply, continuationLine } from "../shared/training-choice";
 import { useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Board, MoveStrip } from "./Board";
 import { api, date } from "./api";
 import { PageTitle } from "./main";
-import { positionKey, playUci, weighted } from "../shared/chess";
+import { positionKey, playUci } from "../shared/chess";
+function compactNumber(n: number) {
+  return new Intl.NumberFormat("ru-RU", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
+}
 function state(t: any) {
   return !t
     ? "untrained"
@@ -29,6 +41,9 @@ function sans(moves: string[]) {
   return moves.map((m) => playUci(c, m).san);
 }
 export function Repertoire({ training, target, fail, navigate }: any) {
+  const [exploring, setExploring] = useState(false);
+  const [freeContinuation, setFreeContinuation] = useState(false);
+  const [sideTab, setSideTab] = useState("moves");
   const [priorities, setPriorities] = useState<any[]>([]),
     [list, setList] = useState<any[]>([]),
     [selected, setSelected] = useState(target?.id || "ponziani"),
@@ -36,72 +51,110 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     [lineId, setLineId] = useState(target?.lineId || ""),
     [path, setPath] = useState<string[]>([]),
     [notes, setNotes] = useState(""),
-    [lineNotes, setLineNotes] = useState(""),
-    [positionNotes, setPositionNotes] = useState(""),
-    [newPgn, setNewPgn] = useState(""),
-    [newName, setNewName] = useState("Мой вариант"),
     [message, setMessage] = useState(""),
     [explorer, setExplorer] = useState<any>(null),
     [explorerError, setExplorerError] = useState(""),
+    [explorerLoading, setExplorerLoading] = useState(false),
+    [branchStats, setBranchStats] = useState<any>(null),
     [rs, setRs] = useState("1600,1800,2000"),
     [ss, setSs] = useState("blitz,rapid"),
-    [mode, setMode] = useState("line"),
-    [length, setLength] = useState(20),
+    [mode, setMode] = useState("coach"),
+    [movement, setMovement] = useState("auto"),
+    [pendingReply, setPendingReply] = useState<{ path: string; uci: string } | null>(null),
+    [length, setLength] = useState(40),
     [running, setRunning] = useState(false),
     [assisted, setAssisted] = useState(false),
     [hadHelp, setHadHelp] = useState(false),
     [busy, setBusy] = useState(false),
-    [hint, setHint] = useState(false);
+    [hint, setHint] = useState(false),
+    [mapOpen, setMapOpen] = useState(!training);
+  useEffect(() => {
+    if (running && sideTab === "coach") { setAssisted(true); setHadHelp(true); }
+  }, [running, sideTab, path]);
+  const scopedPractice = !!(training && target?.id === selected && target?.explorerPractice && rep && target?.startPath && insideOpening(openingMapRoot(rep.id, rep.lines), target.startPath));
+  const personalPractice = scopedPractice && !!target?.personalPractice;
+  const entryPath: string[] = training && target?.id === selected && target?.startPath && rep && (scopedPractice || continuationLine(rep.lines, target.startPath, target.lineId)) ? target.startPath : [];
+  const entryApplied = useRef<any>(null);
+  const loadVersion = useRef(0);
   const session = useRef(0),
     inFlight = useRef(false);
-  const load = () =>
-    api("/repertoires/" + selected).then((r) => {
-      setRep(r);
-      return r;
-    });
+  const load = async () => {
+    const version = ++loadVersion.current;
+    const r = await api("/repertoires/" + selected);
+    if (version !== loadVersion.current) return null;
+    setRep(r);
+    return r;
+  };
   useEffect(() => {
     api("/repertoires").then(setList).catch(fail);
     api("/practice-priorities").then(setPriorities).catch(fail);
   }, []);
   useEffect(() => {
     session.current++;
+    setExploring(false);
+    setFreeContinuation(false);
     setRunning(false);
     setPath([]);
     setMessage("");
     load()
       .then((r) => {
+        if (!r) return;
         setNotes(r.notes);
         setLineId(
           r.lines.find((l: any) => l.id === target?.lineId)?.id ||
+            r.lines.find((l: any) => l.id.startsWith("course-v2-"))?.id ||
             r.lines[0]?.id ||
             "",
         );
       })
       .catch(fail);
+    return () => {
+      loadVersion.current++;
+    };
   }, [selected]);
   useEffect(() => {
     setRunning(false);
     session.current++;
+    setPendingReply(null);
     setPath([]);
   }, [training]);
+  useEffect(() => {
+    if (!training || !target || !rep || rep.id !== selected || target.id !== selected || entryApplied.current === target) return;
+    entryApplied.current = target;
+    session.current++;
+    setPendingReply(null);
+    const branch = continuationLine(rep.lines, target.startPath || [], target.lineId);
+    if (target.startPath && !branch && !scopedPractice) {
+      setRunning(false);
+      setPath([]);
+      setMessage("Эта позиция не входит в выбранный дебют. Начните его подготовленную ветку.");
+      return;
+    }
+    if (branch) setLineId(branch.id);
+    setPath(target.startPath || []);
+    setMode(scopedPractice ? "weighted" : "line");
+    setMovement("auto");
+    setMapOpen(false);
+    setAssisted(false);
+    setHadHelp(false);
+    setMessage(scopedPractice ? target?.personalPractice ? "Изучаем частый вариант из ваших партий. Ответы компьютера выбираются по вашей истории; если продолжений нет, отвечает Stockfish." : "Изучаем продолжение выбранного дебюта по Lichess. Ваши ходы не оцениваются как правильные или ошибочные." : target.startPath ? "Продолжаем выбранную дебютную ветку с этой позиции." : "");
+    setRunning(!!target.startPath);
+  }, [training, target, rep, selected, scopedPractice]);
   const fen = at(path).fen(),
     key = positionKey(fen),
     line = rep?.lines.find((l: any) => l.id === lineId),
     record = rep?.training.find((t: any) => t.position === key),
     accepted = rep?.edges.filter((e: any) => e.position === key) || [];
+  useEffect(() => { setHint(false); }, [fen]);
+  const branchMove = line?.moves.slice(0, path.length).join(" ") === path.join(" ") ? line?.moves[path.length] : undefined;
+  const hintMove = accepted.find((e: any) => e.uci === branchMove)?.uci || accepted.find((e: any) => e.preferred)?.uci || accepted[0]?.uci;
   useEffect(() => {
-    setLineNotes(line?.notes || "");
-  }, [lineId, rep?.id]);
-  useEffect(() => {
-    setPositionNotes(
-      rep?.positionNotes.find((n: any) => n.position === key)?.notes || "",
-    );
     setHint(false);
     setAssisted(false);
   }, [key, rep?.id]);
   useEffect(() => {
     let cancelled = false;
-    setExplorer(null);
+    setExplorerLoading(true);
     setExplorerError("");
     const timer = setTimeout(
       () =>
@@ -109,10 +162,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           "/explorer?" + new URLSearchParams({ fen, ratings: rs, speeds: ss }),
         )
           .then((r) => {
-            if (!cancelled) setExplorer(r);
+            if (!cancelled) {
+              setExplorer({ ...r, fen });
+              setExplorerLoading(false);
+            }
           })
           .catch((e) => {
-            if (!cancelled) setExplorerError(e.message);
+            if (!cancelled) {
+              setExplorerError(e.message);
+              setExplorerLoading(false);
+            }
           }),
       350,
     );
@@ -121,15 +180,50 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       clearTimeout(timer);
     };
   }, [fen, rs, ss]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!path.length) {
+      setBranchStats(null);
+      return;
+    }
+    const previousFen = at(path.slice(0, -1)).fen();
+    const move = path.at(-1);
+    const timer = setTimeout(() => {
+      api(
+        "/explorer?" +
+          new URLSearchParams({ fen: previousFen, ratings: rs, speeds: ss }),
+      )
+        .then((r) => {
+          if (cancelled) return;
+          const played = r.data.moves.find((m: any) => m.uci === move);
+          setBranchStats({
+            path: path.join(" "),
+            move: played,
+            total: r.data.total,
+          });
+        })
+        .catch(() => {
+          if (!cancelled)
+            setBranchStats({ path: path.join(" "), unavailable: true });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [path.join(" "), rs, ss]);
   async function finish(text: string, nextPath = path, help = hadHelp) {
     setRunning(false);
     setMessage(text);
     const completedLine = rep.lines.find(
       (l: any) => nextPath.join(" ") === l.moves.join(" "),
     );
-    if (completedLine) {
+    if (completedLine && !scopedPractice && !freeContinuation) {
       try {
-        await api("/training/line", { lineId: line.id, unaided: !help });
+        await api("/training/line", {
+          lineId: completedLine.id,
+          unaided: !help,
+        });
       } catch (e) {
         fail(e);
       }
@@ -141,18 +235,20 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     inFlight.current = true;
     setBusy(true);
     try {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      if (sessionId !== session.current) return;
       const c = at(current);
-      if (c.isGameOver()) {
+      if (c.isCheckmate() || c.isStalemate() || c.isInsufficientMaterial()) {
         await finish("Позиция завершена.", current);
         return;
       }
-      if (current.length >= length) {
+      if ((!freeContinuation && current.length >= length + entryPath.length)) {
         await finish("Достигнута выбранная длина тренировки.", current);
         return;
       }
       const pos = positionKey(c.fen());
       const options = rep.edges.filter((e: any) => e.position === pos);
-      if (!options.length) {
+      if (!options.length && !scopedPractice && !freeContinuation) {
         await finish(
           "Подготовленная линия закончилась. Сохраните ветку, если хотите продолжить её изучение.",
           current,
@@ -160,7 +256,42 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         return;
       }
       let chosen: string | undefined;
-      if (mode === "line") {
+      if (freeContinuation && !options.length) {
+        const response = await api("/coach", { fen: c.fen() });
+        chosen = response.best.bestmove === "(none)" ? undefined : response.best.bestmove;
+      } else if (personalPractice) {
+        const response = await api(`/repertoires/${selected}/personal`, { path: current, depth: 1 });
+        chosen = repertoireReply(response.branches, response.branches, "weighted");
+        if (!chosen) {
+          const advice = await api("/coach", { fen: c.fen() });
+          chosen = advice.best.bestmove === "(none)" ? undefined : advice.best.bestmove;
+        }
+      } else if (scopedPractice) {
+        const response = await api("/explorer?" + new URLSearchParams({ fen: c.fen(), ratings: rs, speeds: ss }));
+        const legal = new Set(c.moves({ verbose: true }).map((m) => m.from + m.to + (m.promotion || "")));
+        const moves = response.data.moves.filter((m: any) => legal.has(m.uci));
+        chosen = repertoireReply(moves.map((m: any) => ({ uci: m.uci })), moves, "weighted");
+      } else if (mode === "coach") {
+        const candidates = rep.lines.filter(
+          (l: any) =>
+            l.moves.length > current.length &&
+            l.moves.slice(0, current.length).join(" ") === current.join(" "),
+        );
+        const deepCandidates = candidates.filter(
+          (l: any) => l.moves.length >= 20,
+        );
+        const pool = deepCandidates.length ? deepCandidates : candidates;
+        const continuations = [
+          ...new Set<string>(pool.map((l: any) => l.moves[current.length])),
+        ];
+        chosen =
+          continuations[Math.floor(Math.random() * continuations.length)] ||
+          options[0]?.uci;
+        const branch = [...candidates]
+          .sort((a: any, b: any) => b.moves.length - a.moves.length)
+          .find((l: any) => l.moves[current.length] === chosen);
+        if (branch) setLineId(branch.id);
+      } else if (mode === "line") {
         chosen = line?.moves[current.length];
         if (
           !chosen ||
@@ -180,38 +311,33 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           return (ta?.due || 0) - (tb?.due || 0);
         })[0]?.uci;
       } else {
-        const data = await api(
-          "/explorer?" +
-            new URLSearchParams({ fen: c.fen(), ratings: rs, speeds: ss }),
-        );
-        const moves = data.data.moves;
-        if (data.data.other > 0) {
-          const sample = weighted([
-            ...moves.map((m: any) => ({ weight: m.count, uci: m.uci })),
-            { weight: data.data.other, uci: "other" },
-          ]);
-          if (mode === "weighted" && sample?.uci === "other") {
-            await finish(
-              "Выбрана доля «другие ходы». Полного распределения нет: тренировку останавливаем, чтобы не искажать частоты.",
-              current,
-            );
-            return;
-          }
-          chosen =
-            mode === "common"
-              ? [...moves].sort((a: any, b: any) => b.count - a.count)[0]?.uci
-              : sample?.uci;
-        } else
-          chosen =
-            mode === "common"
-              ? [...moves].sort((a: any, b: any) => b.count - a.count)[0]?.uci
-              : weighted<{ weight: number; uci: string }>(
-                  moves.map((m: any) => ({ weight: m.count, uci: m.uci })),
-                )?.uci;
+        let moves: { uci: string; count: number }[] = [];
+        try {
+          const data = await api("/explorer?" + new URLSearchParams({ fen: c.fen(), ratings: rs, speeds: ss }));
+          moves = data.data.moves;
+        } catch {
+          // A statistics outage must not end a prepared opening exercise.
+        }
+        chosen = repertoireReply(options, moves, mode);
+        const branch = [...rep.lines]
+          .filter((l: any) => l.moves.slice(0, current.length).join(" ") === current.join(" ") && l.moves[current.length] === chosen)
+          .sort((a: any, b: any) => b.moves.length - a.moves.length)[0];
+        if (branch && sessionId === session.current) setLineId(branch.id);
       }
       if (sessionId !== session.current) return;
+      if (!chosen && freeContinuation) {
+        const response = await api("/coach", { fen: c.fen() });
+        if (sessionId !== session.current) return;
+        chosen = response.best.bestmove === "(none)" ? undefined : response.best.bestmove;
+      }
       if (!chosen) {
         await finish("В выбранной выборке нет продолжений.", current);
+        return;
+      }
+      if (movement === "manual") {
+        const san = playUci(new Chess(c.fen()), chosen).san;
+        setPendingReply({ path: current.join(" "), uci: chosen });
+        setMessage(`Ответ по выбранной логике: ${san}. Передвиньте фигуру соперника самостоятельно.`);
         return;
       }
       playUci(c, chosen);
@@ -219,8 +345,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       setPath(next);
       setMessage("Ваш ход. Вспомните идею позиции.");
       if (
-        !rep.edges.some((e: any) => e.position === positionKey(c.fen())) ||
-        next.length >= length
+        (!scopedPractice && !freeContinuation && !rep.edges.some((e: any) => e.position === positionKey(c.fen()))) ||
+        (!freeContinuation && next.length >= length + entryPath.length)
       )
         await finish(
           "Подготовленная линия закончилась. Можно сохранить встретившуюся ветку.",
@@ -240,14 +366,51 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     }
   }
   useEffect(() => {
-    if (running && rep && at(path).turn() !== rep.color)
-      opponent(path, session.current);
-  }, [running, path.join(" ")]);
+    if (
+      !running ||
+      !rep ||
+      busy ||
+      pendingReply?.path === path.join(" ") ||
+      at(path).turn() === rep.color ||
+      rep.id !== selected
+    )
+      return;
+    const timer = setTimeout(() => {
+      void opponent(path, session.current);
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [running, path.join(" "), busy, selected, rep?.id, movement, pendingReply]);
+  function explore(nextPath = path) {
+    session.current++;
+    setRunning(false);
+    setBusy(false);
+    setPendingReply(null);
+    setExploring(true);
+    setFreeContinuation(true);
+    setHadHelp(true);
+    setHint(false);
+    setPath(nextPath);
+    setMessage("Ручной разбор: можно ходить за обе стороны. Затем включите компьютер с этой позиции.");
+  }
+  function resumeComputer() {
+    session.current++;
+    setExploring(false);
+    setFreeContinuation(true);
+    setMovement("auto");
+    setPendingReply(null);
+    setBusy(inFlight.current);
+    setHadHelp(true);
+    setRunning(true);
+    setMessage("Продолжаем с текущей позиции. В репертуаре компьютер следует выбранной логике; за его пределами отвечает Stockfish. Это разбор без оценки запоминания.");
+  }
   async function start() {
     session.current++;
-    setPath([]);
-    setAssisted(false);
-    setHadHelp(false);
+    setExploring(false);
+    setFreeContinuation(false);
+    setPendingReply(null);
+    setPath(entryPath);
+    setAssisted(mapOpen);
+    setHadHelp(mapOpen);
     setHint(false);
     setMessage("Ваш ход. Подсказки учитываются отдельно.");
     setRunning(true);
@@ -278,7 +441,30 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       );
       return;
     }
-    if (at(path).turn() !== rep.color) return;
+    if (at(path).turn() !== rep.color) {
+      if (movement !== "manual" || pendingReply?.path !== path.join(" ")) return;
+      if (m !== pendingReply.uci) {
+        setMessage(`Сейчас передвиньте фигуру соперника: ${playUci(new Chess(fen), pendingReply.uci).san}.`);
+        return;
+      }
+      const next = [...path, m];
+      setPendingReply(null);
+      setPath(next);
+      setMessage("Ваш ход. Вспомните идею позиции.");
+      if ((!freeContinuation && next.length >= length + entryPath.length) || (!scopedPractice && !freeContinuation && !rep.edges.some((e: any) => e.position === positionKey(c.fen()))))
+        await finish("Подготовленная линия закончилась. Прогресс сохранён.", next);
+      return;
+    }
+    if (scopedPractice || freeContinuation) {
+      const next = [...path, m];
+      setPath(next);
+      setHint(false);
+      setMessage(freeContinuation ? "Компьютер выбирает ответ…" : personalPractice ? "Компьютер выбирает ответ по вашим партиям." : "Компьютер выбирает ответ по Lichess.");
+      if (c.isCheckmate() || c.isStalemate() || c.isInsufficientMaterial() || (!freeContinuation && next.length >= length + entryPath.length))
+        await finish("Практика завершена.", next);
+      return;
+    }
+    const moveSession = session.current;
     setBusy(true);
     try {
       const r = await api("/training", {
@@ -289,15 +475,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         assisted,
         lineId,
       });
+      if (moveSession !== session.current) return;
       if (r.correct) {
         const next = [...path, m];
         setPath(next);
         setMessage("Верно. Ход входит в ваш репертуар.");
-        setAssisted(false);
+        setAssisted(mapOpen);
         setHint(false);
         if (
-          next.length >= length ||
-          !rep.edges.some((e: any) => e.position === positionKey(c.fen()))
+          (!freeContinuation && next.length >= length + entryPath.length) ||
+          (!scopedPractice && !freeContinuation && !rep.edges.some((e: any) => e.position === positionKey(c.fen())))
         )
           await finish(
             "Подготовленная линия пройдена. Прогресс сохранён.",
@@ -330,7 +517,12 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       fail(e);
     }
   }
-  if (!rep) return <p>Загружаем репертуар…</p>;
+  if (!rep)
+    return (
+      <div className="repertoire-loading" aria-busy="true">
+        Загружаем репертуар…
+      </div>
+    );
   return (
     <>
       <PageTitle
@@ -352,34 +544,27 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       >
         {training
           ? "Вспоминайте самостоятельно. Возвращайтесь к трудным позициям."
-          : "Восемь отдельных репертуаров. Ваши ходы, планы и заметки."}
+          : "Восемь дебютов: изучайте варианты, понимайте идеи и закрепляйте ходы."}
       </PageTitle>
       <div className="repertoire-tabs">
         {list.map((r) => (
           <button
             key={r.id}
             className={r.id === selected ? "active" : ""}
+            disabled={busy}
             onClick={() => setSelected(r.id)}
           >
             <span>
-              {r.color === "w" ? "○" : "●"} {r.name}
+              <i aria-hidden="true" className={"side-token " + r.color} />{" "}
+              {r.name}
             </span>
             <small>
-              {r.lineCount} ветки · {r.due} к повторению
+              {r.color === "w" ? "За белых" : "За чёрных"} · Веток:{" "}
+              {r.lineCount}
             </small>
           </button>
         ))}
       </div>
-      {priorities.filter((p) => p.id === selected).length > 0 && (
-        <p className="notice">
-          Связано с вашими ошибками:{" "}
-          {priorities
-            .filter((p) => p.id === selected)
-            .map((p) => `${p.mistakes} позиций в ${p.games} партиях`)
-            .join("; ")}
-          . Режим повторения отдаёт этим веткам приоритет.
-        </p>
-      )}
       <div className="opening-heading">
         <div>
           <span className="eyebrow">
@@ -389,14 +574,151 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         </div>
         <span className="badge">{rep.lines.length} подготовленных веток</span>
       </div>
-      <div className="chess-layout">
+      <PersonalBranches key={`personal-${selected}`} id={selected} name={rep.name} onTrain={(branch: any) => navigate("training", { id: selected, startPath: branch.path, explorerPractice: true, personalPractice: true })} />
+      <VariationSearch key={selected} id={selected} name={rep.name} onOpen={(result: any) => {
+        if (result.lineId) setLineId(result.lineId);
+        explore(result.path);
+        requestAnimationFrame(() => document.getElementById("repertoire-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      }} onTrain={(result: any) => navigate("training", { id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />
+      {!training && <CoverageMap rep={rep} current={path} explorer={explorer} loading={explorerLoading} error={explorerError}
+        onSelect={setPath} onTrain={(moves: string[]) => {
+          const branch = continuationLine<any>(rep.lines, moves, lineId);
+          if (!branch && !insideOpening(openingMapRoot(rep.id, rep.lines), moves)) return;
+          navigate("training", { id: selected, lineId: branch?.id, startPath: moves, explorerPractice: !branch });
+        }} ratings={rs} speeds={ss} setRatings={setRs} setSpeeds={setSs} />}
+      {!training && <StudyMap rep={rep} selectedLine={lineId}
+        onStudy={(id: string) => { setLineId(id); setPath([]); setMessage(""); }}
+        onTrain={(id: string) => navigate("training", { id: selected, lineId: id })} />}
+      {training && (
+        <section className="panel training-controls">
+          <div className="form-row">
+            <label>
+              Как выбираем продолжение
+              <select
+                disabled={running || scopedPractice}
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+              >
+                <option value="coach">Разные ветки репертуара</option>
+                <option value="line">Выбранный вариант</option>
+                <option value="weighted">{scopedPractice ? personalPractice ? "Частоты ваших партий" : "Ответы Lichess из выбранной ветки" : "Частоты Lichess внутри дебюта"}</option>
+                <option value="common">Частые ответы внутри дебюта</option>
+                <option value="due">Неизученное и к повторению</option>
+              </select>
+            </label>
+            <label>
+              Кто двигает фигуры
+              <select disabled={running} value={movement} onChange={(e) => setMovement(e.target.value)}>
+                <option value="auto">Я за себя, компьютер за соперника</option>
+                <option value="manual">Я за обе стороны</option>
+              </select>
+            </label>
+            <label>
+              Длина, ходов
+              <input
+                disabled={running}
+                type="number"
+                min="2"
+                max="50"
+                value={length / 2}
+                onChange={(e) =>
+                  setLength(
+                    Math.max(4, Math.min(100, Number(e.target.value) * 2)),
+                  )
+                }
+              />
+            </label>
+          </div>
+          <div className="row">
+            <button
+              className="primary"
+              disabled={busy || running || !line || rep.id !== selected}
+              onClick={start}
+            >
+              Начать тренировку →
+            </button>
+            <button
+              disabled={!running || busy || at(path).turn() !== rep.color || !hintMove}
+              onClick={() => {
+                setHint(true);
+                setAssisted(true);
+                setHadHelp(true);
+              }}
+            >
+              Подсказка
+            </button>
+            <button disabled={!path.length || running} onClick={saveLine}>
+              Сохранить ветку
+            </button>
+          </div>
+          {personalPractice && <p className="notice">Источник ответов: ваши партии в этом дебюте. Без продолжений в истории отвечает Stockfish. Ваши прошлые ходы не считаются эталоном правильной игры.</p>}
+          {hint && <p role="status">На доске подсвечена фигура. Найдите, куда ей пойти.</p>}
+          <p className="subtle">
+            {movement === "auto"
+              ? "Ответы соперника передвигаются автоматически."
+              : "Ответ соперника выбирается по заданной логике и показывается подсказкой; фигуру передвигаете вы."}
+            {!scopedPractice && (mode === "weighted" || mode === "common") && " Частоты учитываются только среди подготовленных ответов этого дебюта; без статистики используется репертуар."}
+            {scopedPractice && " Исследуем продолжение выбранного дебюта: принимаются все легальные ходы, оценки правильности нет."}
+            {" "}Свои ходы за {rep.color === "w" ? "белых" : "чёрных"} вспоминайте самостоятельно.
+
+          </p>
+        </section>
+      )}
+      <section className="branch-status" aria-label="Текущая ветка">
+        <div>
+          <small>СЕЙЧАС ИЗУЧАЕМ</small>
+          <strong>{scopedPractice ? `${rep.name} · продолжение по Lichess` : line?.name || rep.name}</strong>
+          <span>
+            {Math.ceil((scopedPractice ? path.length - entryPath.length : path.length) / 2)} из{" "}
+            {scopedPractice ? length / 2 : Math.ceil((line?.moves.length || 0) / 2)} ходов ·{" "}
+            {running
+              ? busy
+                ? "Компьютер думает…"
+                : pendingReply?.path === path.join(" ") ? `Передвиньте за соперника: ${playUci(new Chess(fen), pendingReply.uci).san}` : "Ваш ход"
+              : "Разбор ветки"}
+          </span>
+        </div>
+        <div className="branch-frequency">
+          <small>ЧАСТОТА ПОСЛЕДНЕГО ХОДА · LICHESS</small>
+          {branchStats?.path === path.join(" ") && branchStats.move ? (
+            <>
+              <strong>
+                {branchStats.move.san} ·{" "}
+                {(100 * branchStats.move.frequency).toLocaleString("ru-RU", {
+                  maximumFractionDigits: 1,
+                })}
+                %
+              </strong>
+              <span>
+                {compactNumber(branchStats.move.count)} из{" "}
+                {compactNumber(branchStats.total)} партий в предыдущей позиции
+              </span>
+            </>
+          ) : (
+            <>
+              <strong>
+                {path.length
+                  ? branchStats?.path === path.join(" ")
+                    ? "Нет данных"
+                    : "Уточняем частоту…"
+                  : "Сделайте первый ход"}
+              </strong>
+              <span>В выбранной группе рейтинга и контроля</span>
+            </>
+          )}
+          <small>
+            Это частота ответа в позиции, не всей последовательности.
+          </small>
+        </div>
+      </section>
+      <div className="chess-layout" id="repertoire-board">
         <section>
           <div className="board-top">
             <span>
               {training
                 ? running
-                  ? "Тренировка идёт"
-                  : "Готовы к практике?"
+                  ? freeContinuation ? "Разбор с компьютером" : "Тренировка идёт"
+                  : exploring ? "Ручной разбор" : "Готовы к практике?"
                 : "Исследование позиции"}
             </span>
             <span className={"training-state " + state(record)}>
@@ -408,15 +730,21 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             orientation={rep.color}
             onMove={move}
             last={path.at(-1)}
-            disabled={busy || (running && at(path).turn() !== rep.color)}
+            hintFrom={hint && at(path).turn() === rep.color ? hintMove?.slice(0, 2) : undefined}
+            disabled={
+              busy ||
+              rep.id !== selected ||
+              (running && at(path).turn() !== rep.color && (movement === "auto" || pendingReply?.path !== path.join(" ")))
+            }
           />
           <div className="board-controls">
-            <button disabled={running} onClick={() => setPath([])}>
+            <button aria-label="В начало и перейти к ручному разбору" disabled={!path.length} onClick={() => explore([])}>
               ⇤
             </button>
             <button
-              disabled={running || !path.length}
-              onClick={() => setPath(path.slice(0, -1))}
+              aria-label="Отменить последний ход и продолжить вручную"
+              disabled={!path.length}
+              onClick={() => explore(path.slice(0, -1))}
             >
               ←
             </button>
@@ -425,6 +753,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               onClick={() => {
                 session.current++;
                 setRunning(false);
+                setExploring(false);
+                setFreeContinuation(false);
+                setPendingReply(null);
                 setPath([]);
                 setMessage("");
               }}
@@ -432,87 +763,38 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               Начать заново ↺
             </button>
           </div>
-          <MoveStrip
-            moves={sans(path)}
-            index={path.length}
-            onSelect={(n) => {
-              if (!running) setPath(path.slice(0, n));
-            }}
-          />
+          {training && <div className="board-hint-actions manual-exploration">
+            {running ? <button onClick={() => explore()}>Пауза · ходить вручную</button> : <button className="primary" disabled={rep.id !== selected || at(path).isGameOver()} onClick={resumeComputer}>Включить компьютер отсюда →</button>}
+            {exploring && <span className="subtle">Ручной разбор · вы ходите за обе стороны</span>}
+            {freeContinuation && running && <span className="subtle">Продолжение разбора · без оценки запоминания</span>}
+          </div>}
+          <div className="board-hint-actions">
+            <button disabled={busy || !hintMove || at(path).turn() !== rep.color}
+              onClick={() => { setHint(true); if (running) { setAssisted(true); setHadHelp(true); } }}>
+              Подсветить фигуру
+            </button>
+            {hint && <span className="subtle">Найдите ход выделенной фигурой.</span>}
+          </div>
+          <details className="panel board-opening-map" open={mapOpen}
+            onToggle={(e) => { setMapOpen(e.currentTarget.open); if (e.currentTarget.open && running) { setAssisted(true); setHadHelp(true); } }}>
+            <summary>Карта дебюта</summary>
+            {running && <p className="subtle">Просмотр продолжений учитывается как подсказка. Ходы делайте на доске.</p>}
+            <VariationMap rep={rep} current={path} onSelect={setPath} explorer={explorer} readOnly={running} />
+          </details>
+          {priorities.filter((p) => p.id === selected).length > 0 && (
+            <p className="notice">
+              Связано с вашими ошибками:{" "}
+              {priorities
+                .filter((p) => p.id === selected)
+                .map((p) => `${p.mistakes} позиций в ${p.games} партиях`)
+                .join("; ")}
+              . Режим повторения отдаёт этим веткам приоритет.
+            </p>
+          )}
           {message && (
             <p role="status" className="notice">
               {message}
             </p>
-          )}
-          {training && (
-            <section className="panel">
-              <div className="form-row">
-                <label>
-                  Режим
-                  <select
-                    disabled={running}
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value)}
-                  >
-                    <option value="line">Выбранный вариант</option>
-                    <option value="weighted">По частотам Lichess</option>
-                    <option value="common">Самые частые ответы</option>
-                    <option value="due">Неизученное и к повторению</option>
-                  </select>
-                </label>
-                <label>
-                  Длина, полуходов
-                  <input
-                    disabled={running}
-                    type="number"
-                    min="4"
-                    max="100"
-                    value={length}
-                    onChange={(e) =>
-                      setLength(
-                        Math.max(4, Math.min(100, Number(e.target.value))),
-                      )
-                    }
-                  />
-                </label>
-              </div>
-              <div className="row">
-                <button
-                  className="primary"
-                  disabled={busy || running || !line}
-                  onClick={start}
-                >
-                  Начать практику →
-                </button>
-                <button
-                  disabled={!running}
-                  onClick={() => {
-                    setHint(true);
-                    setAssisted(true);
-                    setHadHelp(true);
-                  }}
-                >
-                  Подсказка
-                </button>
-                <button disabled={!path.length || running} onClick={saveLine}>
-                  Сохранить ветку
-                </button>
-              </div>
-              {hint && (
-                <p>
-                  Подготовленные ходы:{" "}
-                  {accepted
-                    .map((e: any) => playUci(new Chess(fen), e.uci).san)
-                    .join(", ") || "Линия закончилась"}
-                  . {rep.notes}
-                </p>
-              )}
-              <p className="subtle">
-                Свои решения вы выбираете сами. В режиме одной ветки принимаются
-                и другие подготовленные ходы. Подсказка или повтор после ошибки
-                не считается самостоятельным воспоминанием.
-              </p>
-            </section>
           )}
           <section className="panel">
             <h3>Знание позиции</h3>
@@ -532,8 +814,17 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </p>
           </section>
         </section>
-        <section>
-          <div className="panel">
+        <section className="panel trainer-sidebar">
+          <div className="trainer-tabs" role="tablist" aria-label="Помощь в тренировке">
+            {[["moves", "Ходы"], ["people", "Как играют люди"], ["coach", "Совет тренера дебюта"]].map(([id, title]) => <button key={id} id={`trainer-tab-${id}`} role="tab" aria-selected={sideTab === id} aria-controls={`trainer-panel-${id}`} onClick={() => {
+              setSideTab(id);
+              if (id === "coach" && running) { setAssisted(true); setHadHelp(true); }
+            }}>{title}</button>)}
+          </div>
+          <div className="trainer-tab-body">
+          <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>
+            {scopedPractice && <MoveStrip moves={sans(path)} index={path.length} onSelect={() => {}} />}
+            <div hidden={scopedPractice}>
             <label>
               Подготовленный вариант
               <select
@@ -551,11 +842,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 ))}
               </select>
             </label>
-            {line && (!training || !running) && (
+            {line && (
               <>
                 <MoveStrip
-                  moves={sans(line.moves)}
-                  index={path.length}
+                  moves={sans(running ? path : line.moves)}
+                  index={
+                    line.moves.slice(0, path.length).join(" ") ===
+                    path.join(" ")
+                      ? path.length
+                      : -1
+                  }
                   onSelect={(n) => {
                     if (!running) setPath(line.moves.slice(0, n));
                   }}
@@ -566,47 +862,45 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 </p>
               </>
             )}
-            {line && (!running || hint) && line.notes && (
-              <>
-                <h3>Идея выбранной ветки</h3>
-                <p>{line.notes}</p>
-              </>
+            {!running && (
+              <details className="branch-explorer" open={!training}>
+                <summary>Ветки, идеи и ловушки</summary>
+                <p className="subtle">
+                  Выберите продолжение, чтобы посмотреть ходы и объяснение.
+                  Можно пройти его по одному ходу или начать тренировку.
+                </p>
+                {rep.lines
+                  .filter((l: any) => l.id.startsWith("course-v2-"))
+                  .map((l: any) => (
+                    <button
+                      key={l.id}
+                      disabled={running}
+                      className={
+                        l.id === lineId ? "branch-card active" : "branch-card"
+                      }
+                      onClick={() => {
+                        setLineId(l.id);
+                        setPath([]);
+                        setMessage("");
+                      }}
+                    >
+                      <strong>{l.name}</strong>
+                      <small>
+                        {Math.ceil(l.moves.length / 2)} ходов · идея и опасности
+                      </small>
+                    </button>
+                  ))}
+              </details>
             )}
-            <h3>План и ориентиры</h3>
-            {training ? (
-              <p>
-                {running && !hint
-                  ? "План скрыт во время практики. Откройте подсказку, если нужна помощь."
-                  : notes}
-              </p>
-            ) : (
-              <>
-                <textarea
-                  className="notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-                <button
-                  onClick={async () => {
-                    try {
-                      await api("/repertoires/" + selected, { notes }, "PUT");
-                      await load();
-                      setMessage("План сохранён.");
-                    } catch (e) {
-                      fail(e);
-                    }
-                  }}
-                >
-                  Сохранить план
-                </button>
-              </>
-            )}
-            <p className="subtle">
-              Редакционные, редактируемые заметки. Они не являются оценкой
-              Stockfish или статистическим фактом.
-            </p>
           </div>
-          <div className="panel">
+          </div>
+          <div role="tabpanel" id="trainer-panel-coach" aria-labelledby="trainer-tab-coach" hidden={sideTab !== "coach"}>
+            <h3>Совет по текущей позиции</h3>
+            {sideTab === "coach" && <PositionCoach fen={fen} />}
+            <h3>Идеи дебюта</h3>
+            <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />
+          </div>
+          <div role="tabpanel" id="trainer-panel-people" aria-labelledby="trainer-tab-people" hidden={sideTab !== "people"} className="explorer-panel">
             <div className="panel-heading">
               <h3>Как играют люди</h3>
               <span className="badge">Lichess</span>
@@ -639,15 +933,30 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             {explorer ? (
               <>
                 <p className="subtle">
-                  {explorer.data.total.toLocaleString()} партий · получено{" "}
+                  {compactNumber(explorer.data.total)} партий · получено{" "}
                   {date(explorer.fetched)}
-                  {explorer.cached ? " · из кеша" : ""}
+                  {explorerLoading
+                    ? " · обновляем для текущей позиции…"
+                    : explorer.fen !== fen
+                      ? " · предыдущая позиция"
+                      : explorer.cached
+                        ? " · из кеша"
+                        : ""}
                 </p>
-                <div className="explorer-moves">
+                {!explorer.data.moves.length && <p className="notice">Для этой позиции с выбранными фильтрами партий не найдено. Попробуйте другие рейтинг и контроль или откройте совет компьютера.</p>}
+                <div
+                  className={
+                    "explorer-moves compact-explorer" +
+                    (explorerLoading ? " refreshing" : "")
+                  }
+                  aria-busy={explorerLoading}
+                >
                   {explorer.data.moves.map((m: any) => (
                     <button
                       key={m.uci}
-                      disabled={running}
+                      disabled={
+                        running || explorerLoading || explorer.fen !== fen
+                      }
                       onClick={() => setPath([...path, m.uci])}
                     >
                       <strong>{m.san}</strong>
@@ -655,24 +964,33 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                         <i style={{ width: 100 * m.frequency + "%" }} />
                       </div>
                       <span>
-                        {(100 * m.frequency).toFixed(1)}%
-                        <small>{m.count} партий</small>
+                        {(100 * m.frequency).toLocaleString("ru-RU", {
+                          maximumFractionDigits: 1,
+                        })}
+                        %<small>{compactNumber(m.count)} партий</small>
                       </span>
-                      <span title="Победы белых / ничьи / победы чёрных">
-                        {m.white} / {m.draws} / {m.black}
+                      <span
+                        className="result-bar"
+                        aria-label={`Белые ${Math.round((100 * m.white) / m.count)}%, ничья ${Math.round((100 * m.draws) / m.count)}%, чёрные ${Math.round((100 * m.black) / m.count)}%`}
+                        title={`Белые: ${m.white.toLocaleString("ru-RU")} · ничьи: ${m.draws.toLocaleString("ru-RU")} · чёрные: ${m.black.toLocaleString("ru-RU")}`}
+                      >
+                        <i className="white-result" style={{ flex: m.white }} />
+                        <i className="draw-result" style={{ flex: m.draws }} />
+                        <i className="black-result" style={{ flex: m.black }} />
                       </span>
                     </button>
                   ))}
                 </div>
                 <p className="subtle">
-                  Другие ходы: {explorer.data.other} (
+                  Другие ходы: {compactNumber(explorer.data.other)} (
                   {explorer.data.total
                     ? (
                         (100 * explorer.data.other) /
                         explorer.data.total
                       ).toFixed(1)
                     : 0}
-                  %). Результаты: победы белых / ничьи / победы чёрных.
+                  %). Полоса результатов: белые / ничья / чёрные. Точные числа —
+                  при наведении.
                 </p>
               </>
             ) : (
@@ -684,6 +1002,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               Популярность не означает качество. Эти частоты не предсказывают
               ход конкретного соперника.
             </p>
+          </div>
           </div>
         </section>
       </div>
@@ -703,399 +1022,197 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           Загрузить ещё варианты ({rep.lines.length}/{rep.totalLines})
         </button>
       )}
-      {!training && (
-        <>
-          <section className="panel">
-            <div className="panel-heading">
-              <div>
-                <span className="eyebrow">ВАРИАНТЫ И ПЕРЕСТАНОВКИ</span>
-                <h3>Карта дебюта</h3>
-              </div>
-              <span className="subtle">
-                Нажмите позицию · тяните фон · масштабируйте
-              </span>
-            </div>
-            <VariationMap
-              rep={rep}
-              current={path}
-              onSelect={setPath}
-              explorer={explorer}
-            />
-            <div className="legend">
-              {Object.keys(labels).map((k) => (
-                <span key={k}>
-                  <i className={k} />
-                  {labels[k]}
-                </span>
-              ))}
-            </div>
-          </section>
-          <div className="two-col">
-            <section className="panel">
-              <h3>Редактор вариантов</h3>
-              <label>
-                Название
-                <input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                />
-              </label>
-              <label>
-                Ходы SAN или PGN
-                <textarea
-                  value={newPgn}
-                  onChange={(e) => setNewPgn(e.target.value)}
-                  placeholder="1. e4 e5 2. Nf3 Nc6…"
-                />
-              </label>
-              <input
-                aria-label="Импорт репертуара PGN"
-                type="file"
-                accept=".pgn,.txt"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setNewPgn(await f.text());
-                }}
-              />
-              <div className="row">
-                <button
-                  className="primary"
-                  onClick={async () => {
-                    try {
-                      await api("/repertoires/" + selected + "/lines", {
-                        name: newName,
-                        pgn: newPgn,
-                      });
-                      await load();
-                      setNewPgn("");
-                      setMessage(
-                        "Вариант добавлен. Все ваши ходы в нём принимаются тренажёром.",
-                      );
-                    } catch (e) {
-                      fail(e);
-                    }
-                  }}
-                >
-                  Добавить вариант
-                </button>
-                <a
-                  className="button"
-                  href={"/chess/api/repertoires/" + selected + "/pgn"}
-                >
-                  Экспорт PGN ↓
-                </a>
-                <button onClick={saveLine} disabled={!path.length}>
-                  Сохранить позицию с путём
-                </button>
-              </div>
-              <p className="subtle">
-                PGN может содержать боковые ветки и комментарии. Ветки
-                сохраняются отдельными вариантами; их ходы становятся
-                допустимыми ответами в репертуаре.
-              </p>
-              {line && (
-                <>
-                  <hr />
-                  <label>
-                    Заметка выбранной ветки
-                    <textarea
-                      value={lineNotes}
-                      onChange={(e) => setLineNotes(e.target.value)}
-                    />
-                  </label>
-                  <button
-                    onClick={async () => {
-                      try {
-                        await api(
-                          "/lines/" + line.id,
-                          { notes: lineNotes },
-                          "PUT",
-                        );
-                        await load();
-                        setMessage("Заметка ветки сохранена.");
-                      } catch (e) {
-                        fail(e);
-                      }
-                    }}
-                  >
-                    Сохранить заметку ветки
-                  </button>
-                  <button
-                    className="danger"
-                    onClick={async () => {
-                      if (
-                        !window.confirm(
-                          "Удалить выбранный вариант? История тренировок сохранится.",
-                        )
-                      )
-                        return;
-                      try {
-                        await api("/lines/" + line.id, {}, "DELETE");
-                        const r = await load();
-                        setLineId(r.lines[0]?.id || "");
-                        setPath([]);
-                      } catch (e) {
-                        fail(e);
-                      }
-                    }}
-                  >
-                    Удалить вариант
-                  </button>
-                </>
-              )}
-            </section>
-            <section className="panel">
-              <h3>Заметки текущей позиции</h3>
-              <textarea
-                value={positionNotes}
-                onChange={(e) => setPositionNotes(e.target.value)}
-                placeholder="План, ключевые поля, чего стоит избегать…"
-              />
-              <button
-                onClick={async () => {
-                  try {
-                    await api(
-                      "/repertoires/" + selected + "/position",
-                      { fen, notes: positionNotes },
-                      "PUT",
-                    );
-                    await load();
-                    setMessage("Заметка позиции сохранена.");
-                  } catch (e) {
-                    fail(e);
-                  }
-                }}
-              >
-                Сохранить заметку
-              </button>
-              <hr />
-              <h3>Принимаемые ходы</h3>
-              {accepted.length ? (
-                accepted.map((e: any) => (
-                  <div className="accepted" key={e.uci}>
-                    <strong>{playUci(new Chess(fen), e.uci).san}</strong>
-                    <span>
-                      {e.preferred
-                        ? "Предпочтительный"
-                        : "Допустимый в репертуаре"}
-                    </span>
-                    <button
-                      onClick={async () => {
-                        try {
-                          await api(
-                            "/repertoires/" + selected + "/preferred",
-                            { fen, uci: e.uci },
-                            "PUT",
-                          );
-                          await load();
-                        } catch (e) {
-                          fail(e);
-                        }
-                      }}
-                    >
-                      ★
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p className="subtle">
-                  Линия заканчивается. Сделайте ход на доске и сохраните путь,
-                  чтобы продолжить.
-                </p>
-              )}
-              <p className="subtle">
-                Все перечисленные ходы принимаются. Предпочтительный ход
-                используется как ориентир, ваши решения не выбираются случайно.
-              </p>
-            </section>
-          </div>
-        </>
-      )}
+
     </>
   );
 }
-function VariationMap({ rep, current, onSelect, explorer }: any) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
-    [limit, setLimit] = useState(80),
-    [zoom, setZoom] = useState(1),
-    [pan, setPan] = useState({ x: 20, y: 20 });
-  const drag = useRef<any>(null);
-  const root: any = {
-    id: "",
-    san: "Начало",
-    path: [],
-    children: [],
-    fen: new Chess().fen(),
-  };
-  for (const line of rep.lines) {
-    let node = root;
-    const c = new Chess();
-    line.moves.forEach((m: string, i: number) => {
-      const played = playUci(c, m);
-      let next = node.children.find((n: any) => n.uci === m);
-      if (!next) {
-        next = {
-          id: line.moves.slice(0, i + 1).join(" "),
-          uci: m,
-          san: played.san,
-          path: line.moves.slice(0, i + 1),
-          fen: c.fen(),
-          children: [],
-        };
-        node.children.push(next);
-      }
-      node = next;
-    });
-  }
-  const nodes: any[] = [],
-    edges: any[] = [];
-  let row = 0;
-  function visit(n: any, depth: number, parent?: any) {
-    if (nodes.length >= limit) return;
-    n.x = depth * 120;
-    n.y = row++ * 58;
-    nodes.push(n);
-    if (parent) edges.push([parent, n]);
-    if (!collapsed.has(n.id))
-      n.children.forEach((child: any) => visit(child, depth + 1, n));
-  }
-  visit(root, 0);
-  const duplicates = new Map<string, number>();
-  nodes.forEach((n) =>
-    duplicates.set(
-      positionKey(n.fen),
-      (duplicates.get(positionKey(n.fen)) || 0) + 1,
-    ),
+function VariationMap({ rep, current, onSelect, explorer, readOnly = false }: any) {
+  const chess = at(current);
+  const key = positionKey(chess.fen());
+  const options = rep.edges.filter((e: any) => e.position === key);
+  const history = at(current).history();
+  const matching = rep.lines.filter((l: any) =>
+    l.moves.slice(0, current.length).join(" ") === current.join(" "),
   );
+  const currentStats = explorer?.fen === chess.fen() ? explorer.data : null;
   return (
-    <>
-      <div className="map-tools">
-        <button onClick={() => setZoom(Math.max(0.25, zoom - 0.15))}>−</button>
-        <span>{Math.round(zoom * 100)}%</span>
-        <button onClick={() => setZoom(Math.min(2, zoom + 0.15))}>+</button>
-        <button
-          onClick={() => {
-            setPan({ x: 20, y: 20 });
-            setZoom(1);
-          }}
-        >
-          К началу
-        </button>
-        {nodes.length >= limit && (
-          <button onClick={() => setLimit(limit + 80)}>Ещё 80 позиций</button>
-        )}
+    <div className="compact-map">
+      <div className="compact-map-nav">
+        <button disabled={readOnly || !current.length} onClick={() => onSelect([])}>К началу</button>
+        <button disabled={readOnly || !current.length} onClick={() => onSelect(current.slice(0, -1))}>← Назад</button>
+        <span className="subtle">{current.length ? `После ${Math.ceil(current.length / 2)}${current.length % 2 ? "." : "…"} ${history.at(-1)}` : "Начальная позиция"}</span>
       </div>
-      <svg
-        className="variation-map"
-        role="group"
-        aria-label="Интерактивная карта дебютных вариантов"
-        onPointerDown={(e) => {
-          if ((e.target as Element).tagName === "svg") {
-            drag.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }
-        }}
-        onPointerMove={(e) => {
-          if (drag.current)
-            setPan({
-              x: e.clientX - drag.current.x,
-              y: e.clientY - drag.current.y,
-            });
-        }}
-        onPointerUp={() => (drag.current = null)}
-      >
-        <g transform={`translate(${pan.x},${pan.y}) scale(${zoom})`}>
-          {edges.map(([a, b]) => (
-            <path
-              key={b.id}
-              d={`M ${a.x + 80} ${a.y + 20} H ${b.x - 14} V ${b.y + 20} H ${b.x}`}
-              fill="none"
-              stroke="#ccd5ce"
-              strokeWidth="1.5"
-            />
-          ))}
-          {nodes.map((n) => {
-            const t = rep.training.find(
-              (t: any) => t.position === positionKey(n.fen),
-            );
-            const frequency =
-              n.path.length === current.length + 1 &&
-              n.path.slice(0, -1).join(" ") === current.join(" ")
-                ? explorer?.data.moves.find((m: any) => m.uci === n.uci)
-                : null;
-            return (
-              <g key={n.id} transform={`translate(${n.x},${n.y})`}>
-                <g
-                  tabIndex={0}
-                  role="button"
-                  aria-label={n.san + " " + labels[state(t)]}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") onSelect(n.path);
-                  }}
-                  onClick={() => onSelect(n.path)}
-                  className={
-                    "map-node " +
-                    state(t) +
-                    (n.id === current.join(" ") ? " current" : "")
-                  }
-                >
-                  <title>
-                    {labels[state(t)]}; попыток {t?.attempts || 0}; ошибок{" "}
-                    {t?.mistakes || 0}; без помощи {t?.unaided || 0}; последняя
-                    практика {date(t?.last)}
-                    {frequency
-                      ? `; ${frequency.count} партий из ${explorer.data.total}`
-                      : ""}
-                  </title>
-                  <rect width="80" height="40" rx="9" />
-                  <text x="40" y="25" textAnchor="middle">
-                    {n.san}
-                    {(duplicates.get(positionKey(n.fen)) || 0) > 1 ? " ↔" : ""}
-                  </text>
-                </g>
-                {n.children.length > 0 && (
-                  <g
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Свернуть или раскрыть ветку"
-                    className="collapse-node"
-                    onClick={() =>
-                      setCollapsed((s) => {
-                        const next = new Set(s);
-                        next.has(n.id) ? next.delete(n.id) : next.add(n.id);
-                        return next;
-                      })
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter")
-                        setCollapsed((s) => {
-                          const next = new Set(s);
-                          next.has(n.id) ? next.delete(n.id) : next.add(n.id);
-                          return next;
-                        });
-                    }}
-                  >
-                    <circle cx="84" cy="20" r="9" />
-                    <text x="84" y="24" textAnchor="middle">
-                      {collapsed.has(n.id) ? "+" : "−"}
-                    </text>
-                  </g>
-                )}
-                {frequency && (
-                  <text x="0" y="53" className="node-frequency">
-                    {(frequency.frequency * 100).toFixed(1)}% · n=
-                    {frequency.count}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </g>
-      </svg>
-      <p className="subtle">
-        ↔ — эквивалентная позиция в другом порядке ходов. Частоты и размер
-        выборки отображаются для загруженных продолжений выбранного узла.
-      </p>
-    </>
+      <div className="compact-map-path" aria-label="Последние ходы">
+        {current.length > 6 && <span className="subtle">…</span>}
+        {history.slice(-6).map((san: string, i: number) => {
+          const ply = Math.max(0, history.length - 6) + i;
+          return <button disabled={readOnly} key={ply} aria-current={ply === current.length - 1 ? "step" : undefined}
+            onClick={() => onSelect(current.slice(0, ply + 1))}>
+            <span>{Math.floor(ply / 2) + 1}{ply % 2 ? "…" : "."}</span> {san}
+          </button>;
+        })}
+      </div>
+      <div className="compact-map-caption"><strong>Куда пойдём дальше?</strong><span className="subtle">Продолжений: {options.length}</span></div>
+      <div className="compact-map-options">
+        {options.map((edge: any) => {
+          const next = at([...current, edge.uci]);
+          const san = next.history().at(-1);
+          const progress = rep.training.find((t: any) => t.position === positionKey(next.fen()));
+          const frequency = currentStats?.moves.find((m: any) => m.uci === edge.uci);
+          const lines = matching.filter((l: any) => l.moves[current.length] === edge.uci).sort((a: any, b: any) => b.moves.length - a.moves.length);
+          const replies = rep.edges.filter((e: any) => e.position === positionKey(next.fen())).map((e: any) => {
+            const c = new Chess(next.fen());
+            return playUci(c, e.uci).san;
+          });
+          return <button disabled={readOnly} className="compact-map-option" key={edge.uci} onClick={() => onSelect([...current, edge.uci])}>
+            <span className="compact-map-option-top"><strong>{san}</strong><span>{frequency ? `${(frequency.frequency * 100).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}% играют так` : "В репертуаре"}<span aria-hidden="true"> →</span></span></span>
+            <span className="compact-map-name">{lines[0]?.name || "Продолжение из этой позиции"}</span>
+            <span className="subtle">{replies.length ? `Далее: ${replies.slice(0, 4).join(" · ")}${replies.length > 4 ? " …" : ""}` : "Конец подготовленной ветки"}</span>
+            <span className="compact-map-progress"><i className={state(progress)} />{labels[state(progress)]}</span>
+          </button>;
+        })}
+        {!options.length && <p className="subtle">Ветка пройдена. Вернитесь назад, чтобы выбрать другое продолжение.</p>}
+      </div>
+    </div>
   );
+}
+
+function OpeningGuidance({ rep, line, current, notes }: any) {
+  const matches = (l: any) => l.moves.slice(0, current.length).join(" ") === current.join(" ");
+  const branch = line && matches(line) && line.notes ? line : [...rep.lines]
+    .filter((l: any) => matches(l) && l.notes)
+    .sort((a: any, b: any) => b.moves.length - a.moves.length)[0];
+  const parts = (branch?.notes || "").split("На что обратить внимание:");
+  const idea = parts[0].replace(/^Идея:\s*/, "").trim();
+  const nextMoves = branch ? sans(branch.moves).slice(current.length, current.length + 4) : [];
+  return <div className="opening-guidance">
+    {branch && <span className="subtle">{branch.name}</span>}
+    {idea && <div><strong>Идея варианта</strong><p>{idea}</p></div>}
+    {nextMoves.length > 0 && <div><strong>Ближайший план на доске</strong>
+      <p className="guidance-moves">{nextMoves.map((san: string, i: number) => {
+        const ply = current.length + i;
+        return <span key={ply}>{Math.floor(ply / 2) + 1}{ply % 2 ? "…" : "."} {san}</span>;
+      })}</p>
+      <small className="subtle">Продолжение подготовленной ветки</small>
+    </div>}
+    {parts[1]?.trim() && <div className="guidance-caution"><strong>На что обратить внимание</strong><p>{parts[1].trim()}</p></div>}
+    {!branch && <p className="subtle">Для этой последовательности пока нет отдельного разбора. Ниже — общий план дебюта.</p>}
+    {notes && <details open={!idea}><summary>Общий план дебюта</summary><p>{notes.replace(/^Редакционная заметка\.\s*/, "")}</p></details>}
+  </div>;
+}
+
+function StudyMap({ rep, selectedLine, onStudy, onTrain }: any) {
+  const records = new Map(rep.training.map((r: any) => [r.position, r]));
+  return <section className="panel study-map">
+    <div className="panel-heading"><h3>Карта изучения вариантов</h3><span className="subtle">{rep.lines.length} веток</span></div>
+    <div className="study-map-grid">
+      {rep.lines.map((line: any, index: number) => {
+        const c = new Chess();
+        const positions = new Set<string>();
+        for (const move of line.moves) {
+          if (c.turn() === rep.color) positions.add(positionKey(c.fen()));
+          playUci(c, move);
+        }
+        const progress = [...positions].map((p) => records.get(p) as any);
+        const mastered = progress.filter((r) => state(r) === "mastered").length;
+        const due = progress.filter((r) => state(r) === "due").length;
+        const practiced = progress.filter((r) => r?.attempts > 0).length;
+        return <article className={"study-map-card" + (line.id === selectedLine ? " active" : "")} key={line.id}>
+          <div className="study-map-card-title"><span className="study-step">{index + 1}</span><strong>{line.name}</strong></div>
+          <p className="subtle">{Math.ceil(line.moves.length / 2)} ходов · {due ? `${due} позиций пора повторить` : practiced ? "Изучается" : "Ещё не изучено"}</p>
+          <progress max={positions.size || 1} value={mastered} aria-label={"Закреплено позиций: " + line.name} />
+          <small>Закреплено {mastered} из {positions.size} позиций · полных повторений: {line.attempts || 0}</small>
+          <div className="row"><button aria-pressed={line.id === selectedLine} onClick={() => onStudy(line.id)}>Изучить</button><button onClick={() => onTrain(line.id)}>Тренировать →</button></div>
+        </article>;
+      })}
+    </div>
+    <p className="subtle">Общие позиции учитываются в каждой ветке, где встречаются. Полное повторение ветки считается отдельно.</p>
+  </section>;
+}
+
+function CoverageMap({ rep, current: boardPath, onSelect: selectBoard, onTrain, ratings, speeds, setRatings, setSpeeds }: any) {
+  const root = openingMapRoot(rep.id, rep.lines);
+  const current = insideOpening(root, boardPath) ? boardPath : root;
+  const onSelect = (moves: string[]) => { if (insideOpening(root, moves)) selectBoard(moves); };
+  const [explorer, setExplorer] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const fen = at(current).fen();
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true); setError(""); setShowAll(false);
+    api("/explorer?" + new URLSearchParams({ fen, ratings, speeds }))
+      .then((r) => { if (!cancelled) { setExplorer({ ...r, fen }); setLoading(false); } })
+      .catch((e) => { if (!cancelled) { setError(e.message); setLoading(false); } });
+    return () => { cancelled = true; };
+  }, [fen, ratings, speeds]);
+  const key = positionKey(fen);
+  const prepared = rep.edges.filter((e: any) => e.position === key).map((e: any) => e.uci);
+  const data = explorer?.fen === fen ? explorer.data : null;
+  const coverage = data ? openingCoverage(data.moves, data.total, prepared) : null;
+  const percent = (n: number) => coverage?.total ? n * 100 / coverage.total : 0;
+  const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  const history = sans(current);
+  return <section className="panel coverage-map">
+    <div className="panel-heading"><h3>Основные варианты · {rep.name}</h3><span className="badge">{at(current).turn() === "w" ? "Ответы белых" : "Ответы чёрных"}</span></div>
+    <div className="form-row">
+      <label>Рейтинг<select value={ratings} onChange={(e) => setRatings(e.target.value)}>
+        <option value="0,1000,1200,1400,1600,1800,2000,2200,2500">Все группы</option>
+        <option value="0,1000,1200,1400">До 1600</option><option value="1600,1800,2000">1600–2199</option><option value="2200,2500">2200+</option>
+      </select></label>
+      <label>Контроль<select value={speeds} onChange={(e) => setSpeeds(e.target.value)}>
+        <option value="blitz,rapid">Блиц и рапид</option><option value="rapid">Рапид</option><option value="blitz">Блиц</option><option value="bullet">Пуля</option><option value="ultraBullet">Ультрапуля</option><option value="classical">Классика</option><option value="correspondence">Заочные</option>
+      </select></label>
+    </div>
+    <div className="compact-map-nav"><button disabled={current.length === root.length} onClick={() => onSelect(root)}>К позиции дебюта</button><button disabled={current.length === root.length} onClick={() => onSelect(current.slice(0, -1))}>← Назад</button><strong>{history.length ? history.join(" · ") : "Начальная позиция"}</strong></div>
+    <p className="subtle">Карта начинается с позиции выбранного дебюта. Нажмите ход для раскрытия ветки, стрелку → — для практики этой ветки. Для неподготовленных веток ответы выбираются по Lichess без проверки ваших ходов. Зелёные ответы есть в репертуаре, оранжевые — ещё не подготовлены.</p>
+    {coverage && coverage.total > 0 ? <>
+      <div className="coverage-summary"><strong>{fmt(percent(coverage.covered))}% покрыто</strong><span>{compactNumber(coverage.total)} партий в позиции</span><span>{loading ? "Обновляем…" : explorer.cached ? "Из кеша Lichess" : "Lichess"}</span></div>
+      <div className="coverage-bar" aria-label={`Покрыто ${fmt(percent(coverage.covered))}%, не подготовлено ${fmt(percent(coverage.missing))}%, неизвестно ${fmt(percent(coverage.unknown))}%`}>
+        <span className="covered" style={{width: percent(coverage.covered) + "%"}} /><span className="missing" style={{width: percent(coverage.missing) + "%"}} /><span className="unknown" style={{width: percent(coverage.unknown) + "%"}} />
+      </div>
+      <div className="coverage-legend"><span>В репертуаре: {fmt(percent(coverage.covered))}%</span><span>Не подготовлено: {fmt(percent(coverage.missing))}%</span>{coverage.unknown > 0 && <span>Другие ответы: {fmt(percent(coverage.unknown))}% — покрытие неизвестно</span>}</div>
+      <div className="coverage-branches">{[...data.moves].sort((a: any, b: any) => b.count - a.count).slice(0, showAll ? undefined : 6).map((m: any) => {
+        const covered = prepared.includes(m.uci);
+        const trainable = insideOpening(root, [...current, m.uci]);
+        return <div key={m.uci} className={"coverage-branch-row " + (covered ? "covered" : "missing")}>
+          <button className="coverage-explore" onClick={() => onSelect([...current, m.uci])}>
+          <strong>{m.san}</strong><span>{fmt(percent(m.count))}%<small>{compactNumber(m.count)} партий</small></span><span>{covered ? "✓ В репертуаре" : "+ Не подготовлено"}</span></button><button className="coverage-train" disabled={!trainable} aria-label={`Тренироваться после ${m.san}`} title={trainable ? `Тренироваться после ${m.san}` : "Для этого ответа нет подготовленной ветки выбранного дебюта"} onClick={() => onTrain([...current, m.uci])}>→</button></div>;
+      })}</div>
+      {data.moves.length > 6 && <button onClick={() => setShowAll(!showAll)}>{showAll ? "Только основные продолжения" : `Ещё ${data.moves.length - 6} редких ответов этого дебюта`}</button>}
+    </> : <p className="notice">{error || (loading || !data ? "Загружаем развилку Lichess…" : "В этой выборке нет партий для позиции.")}</p>}
+    <small className="subtle">Покрытие — доля ответов в этой позиции, а не всей дебютной линии. Наличие хода в репертуаре не означает, что он уже выучен.</small>
+  </section>;
+}
+
+function PositionCoach({ fen }: { fen: string }) {
+  const [result, setResult] = useState<any>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setResult(null); setError("");
+    const timer = setTimeout(() => {
+      api("/coach", { fen }).then((value) => { if (!cancelled) setResult(value); })
+        .catch((e) => { if (!cancelled) setError(e.message); });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [fen, retry]);
+  if (error) return <div className="notice">{error} <button onClick={() => setRetry(retry + 1)}>Повторить</button></div>;
+  if (!result || result.fen !== fen) return <p role="status">Компьютер обдумывает позицию…</p>;
+  if (!result.best.bestmove || result.best.bestmove === "(none)") return <p>Позиция завершена. Продолжения нет.</p>;
+  const board = new Chess(fen);
+  const move = playUci(board, result.best.bestmove);
+  const guide = reviewGuide(fen, { best: result.best, played: { pv: [] } });
+  const ideas = guide.ideas.filter((idea) => !idea.startsWith("Сравните ответ соперника"))
+    .map((idea) => idea.replace("Это конкретный ориентир: сравните борьбу за центр с ходом из партии.", ""));
+  return <div className="position-coach">
+    <p className="coach-best">Компьютер рекомендует <strong>{move.san}</strong></p>
+    {ideas.map((idea, i) => <p key={i}>{idea}</p>)}
+    {!ideas.length && <p>Посмотрите ответ соперника и продолжение: движок предпочитает этот вариант при текущем поиске. Конкретная позиционная причина пока не определена.</p>}
+    <strong>Ожидаемое продолжение</strong>
+    <p className="guidance-moves">{guide.best.map((move, i) => <span key={i}>{move}</span>)}</p>
+    <small className="subtle">{result.best.engine} · глубина {result.best.depth}. Рекомендация по позиции, а не по популярности. Идеи подготовленного дебюта — ниже.</small>
+  </div>;
 }

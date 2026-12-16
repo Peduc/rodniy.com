@@ -1,3 +1,4 @@
+import { OpeningRush } from "./rush";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Chess } from "chess.js";
@@ -12,9 +13,37 @@ const tabs = [
   ["review", "Работа над ошибками", "◎"],
   ["repertoire", "Мой репертуар", "⑂"],
   ["training", "Тренировка", "▷"],
+  ["rush", "Дебютный раш", "⚡"],
   ["settings", "Настройки", "⚙"],
 ];
 function App() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem("rodniy-theme") === "light"
+        ? "light"
+        : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("rodniy-theme", theme);
+    } catch {}
+  }, [theme]);
+  const themeToggle = (
+    <button
+      type="button"
+      className="theme-toggle"
+      aria-label={
+        theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему"
+      }
+      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+    >
+      {theme === "dark" ? "☀ Светлая тема" : "☾ Тёмная тема"}
+    </button>
+  );
   const [session, setSession] = useState<any>(null),
     [tab, setTab] = useState("overview"),
     [error, setError] = useState(""),
@@ -22,6 +51,7 @@ function App() {
     [target, setTarget] = useState<any>(null),
     [settings, setSettings] = useState<any>(null),
     [jobs, setJobs] = useState<any[]>([]),
+    [sync, setSync] = useState<any>(null),
     [filters, setFilters] = useState<any>({}),
     [busy, setBusy] = useState(false);
   const fail = (e: any) => setError(e.message || String(e));
@@ -31,7 +61,12 @@ function App() {
     setError("");
   }
   const refresh = async () => {
-    const [s, j] = await Promise.all([api("/settings"), api("/jobs")]);
+    const [s, j, progress] = await Promise.all([
+      api("/settings"),
+      api("/jobs"),
+      api("/sync-status"),
+    ]);
+    setSync(progress);
     setSettings(s);
     setJobs(j);
   };
@@ -44,12 +79,18 @@ function App() {
     const id = setInterval(() => refresh().catch(fail), 5000);
     return () => clearInterval(id);
   }, [session?.authenticated]);
-  if (!session || !session.authenticated)
+  if (!session)
+    return (
+      <div className="app-loading" role="status">
+        Rodniy / Chess · Загружаем мастерскую…
+      </div>
+    );
+  if (!session.authenticated)
     return (
       <div className="login">
         <div className="login-art">
           <div className="brand">
-            <span>♞</span> РОДНОЙ ХОД
+            <span>♞</span> Rodniy / Chess
           </div>
           <h1>
             Каждая партия —<br />
@@ -79,6 +120,7 @@ function App() {
             }
           }}
         >
+          {themeToggle}
           <span className="eyebrow">ДОБРО ПОЖАЛОВАТЬ</span>
           <h2>
             Ваша игра.
@@ -116,16 +158,13 @@ function App() {
         </form>
       </div>
     );
-  const activeJobs = jobs.filter((j) =>
-    ["running", "queued"].includes(j.status),
-  );
   return (
     <div className="layout">
       <aside>
         <button className="brand" onClick={() => navigate("overview")}>
           <span>♞</span>
           <div>
-            РОДНОЙ ХОД<small>Шахматная мастерская</small>
+            Rodniy / Chess<small>Шахматная мастерская</small>
           </div>
         </button>
         <div className="sidebar-caption">ВАША ПРАКТИКА</div>
@@ -163,7 +202,10 @@ function App() {
               Мастерская <span>/</span> {tabs.find((t) => t[0] === tab)?.[1]}
             </span>
           </div>
-          <span className="header-date">{date(Date.now())}</span>
+          <div className="header-actions">
+            <span className="header-date">{date(Date.now())}</span>
+            {themeToggle}
+          </div>
         </header>
         {error && (
           <div className="error global" role="alert">
@@ -173,13 +215,72 @@ function App() {
             </button>
           </div>
         )}
-        {activeJobs.length > 0 && (
-          <button className="job-banner" onClick={() => navigate("settings")}>
-            ◌ Обработка продолжается ·{" "}
-            {activeJobs.filter((j) => j.kind === "import").length} импорт ·{" "}
-            {activeJobs.filter((j) => j.kind !== "import").length} анализ{" "}
-            <span>Подробнее →</span>
-          </button>
+        {sync && (sync.import || sync.games.total > 0) && (
+          <section className="sync-status" aria-label="Синхронизация партий">
+            <div className="sync-heading">
+              <strong>
+                {sync.import?.status === "running" ||
+                sync.import?.status === "queued"
+                  ? "Загружаем партии с Chess.com"
+                  : sync.active > 0
+                    ? "Анализируем ваши партии"
+                    : sync.import?.status === "failed"
+                      ? "Не удалось загрузить архив"
+                      : "Обработка партий"}
+              </strong>
+              <button onClick={() => navigate("settings")}>Подробнее →</button>
+            </div>
+            <div className="sync-stages">
+              <div>
+                <span>
+                  Загружено партий: <b>{sync.games.total}</b>
+                </span>
+                {sync.import && (
+                  <>
+                    <progress
+                      aria-label="Загрузка месячных архивов"
+                      max={sync.import.total || 1}
+                      value={sync.import.progress}
+                    />
+                    <small>
+                      {sync.import.status === "complete"
+                        ? "Архив загружен"
+                        : sync.import.status === "failed"
+                          ? "Ошибка загрузки — откройте подробности"
+                          : sync.import.status === "cancelled"
+                            ? "Загрузка отменена"
+                            : `Месяцев обработано: ${sync.import.progress} из ${sync.import.total || "…"}`}
+                    </small>
+                  </>
+                )}
+              </div>
+              <div>
+                <span>
+                  Разобрано:{" "}
+                  <b>
+                    {sync.games.done} из {sync.games.total}
+                  </b>
+                </span>
+                <progress
+                  aria-label="Анализ партий"
+                  max={sync.games.total || 1}
+                  value={sync.games.done}
+                />
+                <small>
+                  {sync.active > 0
+                    ? `В очереди и в работе: ${sync.active}`
+                    : sync.games.total > 0 &&
+                        sync.games.done === sync.games.total
+                      ? "Все партии разобраны"
+                      : "Ожидают анализа: " +
+                        (sync.games.total - sync.games.done)}
+                  {sync.games.failed > 0
+                    ? ` · С ошибкой: ${sync.games.failed}`
+                    : ""}
+                </small>
+              </div>
+            </div>
+          </section>
         )}
         {tab === "overview" && (
           <Overview
@@ -221,6 +322,7 @@ function App() {
             navigate={navigate}
           />
         )}
+        {tab === "rush" && <OpeningRush />}
         {tab === "settings" && settings && (
           <Settings
             value={settings}
@@ -230,7 +332,8 @@ function App() {
           />
         )}
         <footer>
-          РОДНОЙ ХОД <span>Осмысленная практика. Ход за ходом.</span>
+          Rodniy / Chess <span>Осмысленная практика. Ход за ходом.</span>
+          <a href="/chess/pieces/cburnett/credits.html" target="_blank" rel="noreferrer">Фигуры: Cburnett · CC BY-SA 3.0</a>
         </footer>
       </main>
     </div>
@@ -569,59 +672,27 @@ function Overview({ navigate, fail, filters, setFilters }: any) {
           </button>
         </section>
       </div>
-      <section className="panel">
-        <div className="panel-heading">
-          <h3>Что требует внимания</h3>
-          <label>
-            Период сравнения
-            <select
-              value={filters.days || 90}
-              onChange={(e) => setFilters({ ...filters, days: e.target.value })}
-            >
-              <option value="30">30 дней</option>
-              <option value="90">90 дней</option>
-              <option value="180">180 дней</option>
-            </select>
-          </label>
+      <section className="panel problem-breakdown">
+        <h3>Где возникают проблемы</h3>
+        <p className="subtle">По уже проанализированным ходам. По мере завершения анализа распределение обновляется при открытии обзора.</p>
+        <div className="problem-splits">
+          {([['color', 'По цвету'], ['phase', 'По стадии партии'], ['tactics', 'Тактические мотивы']] as const).map(([dimension, title]) => (
+            <section key={dimension}>
+              <h3>{title}</h3>
+              {data?.breakdown?.[dimension]?.length ? data.breakdown[dimension].map((group: any) => {
+                const names: Record<string, string> = { w: 'Белыми', b: 'Чёрными', opening: 'Дебют', middlegame: 'Миттельшпиль', endgame: 'Эндшпиль' };
+                const percent = dimension === 'tactics' ? group.count * 100 / Math.max(1, data.mistakes) : group.rate;
+                return <div className="problem-group" key={group.key}>
+                  <div><strong>{names[group.key] || group.label || group.key}</strong><b>{group.count}</b></div>
+                  <progress max="100" value={percent} />
+                  <small>{percent.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}{dimension === 'tactics' ? '% проблемных позиций' : ` ошибки на 100 ходов · изучено ${group.analyzed} из ${group.total}`}</small>
+                  {group.examples.length > 0 && <div className="problem-examples">{group.examples.map((example: any, i: number) => <button key={`${example.gameId}:${example.ply}`} onClick={() => navigate('games', { gameId: example.gameId, ply: example.ply })}>Пример {i + 1} ↗</button>)}</div>}
+                </div>;
+              }) : <p className="subtle">Данные появятся после анализа.</p>}
+            </section>
+          ))}
         </div>
-        {data?.weaknesses.length ? (
-          data.weaknesses.map((g: any) => (
-            <button
-              className="weakness"
-              key={g.category}
-              onClick={() => {
-                setFilters({ ...filters, category: g.category });
-                navigate("review");
-              }}
-            >
-              <span className="weakness-icon">◎</span>
-              <div>
-                <strong>
-                  {g.category === "evaluation-loss"
-                    ? "Потеря оценки"
-                    : g.category === "missed-mate"
-                      ? "Упущенный мат"
-                      : "Допущенный мат"}
-                </strong>
-                <p>
-                  {status[g.trend]} · раньше {g.older.count}/{g.older.analyzed}{" "}
-                  ходов → недавно {g.recent.count}/{g.recent.analyzed} ходов
-                </p>
-              </div>
-              <span>{g.count} позиций →</span>
-            </button>
-          ))
-        ) : (
-          <p className="subtle">
-            После анализа здесь появятся повторяющиеся ошибки с примерами из
-            ваших партий.
-          </p>
-        )}
-        <p className="subtle">
-          Тенденции считаются только для одного контроля, при ≥200 изученных
-          ходов и ≥90% покрытия в каждом периоде. Это описательное сравнение, а
-          не доказательство устранения слабости.
-        </p>
+        <p className="subtle">Мотивы распознаются в первых шести полуходах вариантов Stockfish. Это найденные тактические признаки, а не доказанная причина ошибки. В одной позиции может быть несколько мотивов; нераспознанные показаны отдельно.</p>
       </section>
     </>
   );
@@ -713,61 +784,122 @@ function Settings({ value, jobs, refresh, fail }: any) {
           </button>
         </section>
         <section className="panel">
-          <h3>Глубина анализа</h3>
+          <h3>Как анализировать партии</h3>
           <p className="subtle">
-            Stockfish 17.1 · 1 поток · 64 МБ хеша. Одинаковый лимит узлов для
-            свободного поиска и проверки сыгранного хода. Достигнутая глубина
-            сохраняется отдельно.
+            Начните с обычного анализа. Программа сама найдёт ошибки и покажет,
+            какие ходы стоило сыграть.
           </p>
           <label>
-            Режим
+            Качество анализа
             <select
-              value={analysis.mode}
-              onChange={(e) =>
-                setAnalysis({ ...analysis, mode: e.target.value })
+              value={
+                analysis.screenNodes === 20000 &&
+                analysis.deepNodes === 200000 &&
+                analysis.mode === "screen"
+                  ? "normal"
+                  : analysis.screenNodes === 10000 &&
+                      analysis.deepNodes === 50000 &&
+                      analysis.mode === "screen"
+                    ? "fast"
+                    : analysis.screenNodes === 20000 &&
+                        analysis.deepNodes === 500000 &&
+                        analysis.mode === "deep"
+                      ? "thorough"
+                      : "custom"
               }
+              onChange={(e) => {
+                const presets: Record<string, any> = {
+                  fast: {
+                    mode: "screen",
+                    screenNodes: 10000,
+                    deepNodes: 50000,
+                  },
+                  normal: {
+                    mode: "screen",
+                    screenNodes: 20000,
+                    deepNodes: 200000,
+                  },
+                  thorough: {
+                    mode: "deep",
+                    screenNodes: 20000,
+                    deepNodes: 500000,
+                  },
+                };
+                if (presets[e.target.value])
+                  setAnalysis({ ...analysis, ...presets[e.target.value] });
+              }}
             >
-              <option value="screen">
-                Первичный проход + углубление ошибок
+              <option value="fast">Быстрый — для первого знакомства</option>
+              <option value="normal">Обычный — рекомендуется</option>
+              <option value="thorough">
+                Тщательный — для подробного разбора
               </option>
-              <option value="deep">Углублённо: каждый мой ход</option>
+              <option value="custom" disabled>
+                Свои настройки
+              </option>
             </select>
           </label>
-          {[
-            ["screenNodes", "Узлов первичного прохода"],
-            ["deepNodes", "Узлов углублённого поиска"],
-          ].map(([key, label]) => (
-            <label key={key}>
-              {label}
-              <input
-                type="number"
-                value={analysis[key]}
+          <p className="subtle">
+            Быстрый режим тратит меньше времени, но может пропустить ошибки.
+            Обычный подробнее проверяет подозрительные ходы. Тщательный подробно
+            проверяет каждый ваш ход и занимает больше времени.
+          </p>
+          <details>
+            <summary>Дополнительные настройки</summary>
+            <p className="subtle">
+              Эти параметры можно оставить без изменений. Узлы — объём поиска
+              движка; 100 единиц оценки соответствуют одной пешке.
+            </p>
+            <label>
+              Режим
+              <select
+                value={analysis.mode}
                 onChange={(e) =>
-                  setAnalysis({ ...analysis, [key]: Number(e.target.value) })
+                  setAnalysis({ ...analysis, mode: e.target.value })
                 }
-              />
+              >
+                <option value="screen">
+                  Первичный проход + углубление ошибок
+                </option>
+                <option value="deep">Углублённо: каждый мой ход</option>
+              </select>
             </label>
-          ))}
-          <div className="thresholds">
-            {["inaccuracy", "mistake", "blunder"].map((k) => (
-              <label key={k}>
-                {status[k]}, cp
+            {[
+              ["screenNodes", "Узлов первичного прохода"],
+              ["deepNodes", "Узлов углублённого поиска"],
+            ].map(([key, label]) => (
+              <label key={key}>
+                {label}
                 <input
                   type="number"
-                  value={analysis.thresholds[k]}
+                  value={analysis[key]}
                   onChange={(e) =>
-                    setAnalysis({
-                      ...analysis,
-                      thresholds: {
-                        ...analysis.thresholds,
-                        [k]: Number(e.target.value),
-                      },
-                    })
+                    setAnalysis({ ...analysis, [key]: Number(e.target.value) })
                   }
                 />
               </label>
             ))}
-          </div>
+            <div className="thresholds">
+              {["inaccuracy", "mistake", "blunder"].map((k) => (
+                <label key={k}>
+                  {status[k]}, cp
+                  <input
+                    type="number"
+                    value={analysis.thresholds[k]}
+                    onChange={(e) =>
+                      setAnalysis({
+                        ...analysis,
+                        thresholds: {
+                          ...analysis.thresholds,
+                          [k]: Number(e.target.value),
+                        },
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </details>
           <button
             className="primary"
             onClick={() =>
@@ -780,16 +912,20 @@ function Settings({ value, jobs, refresh, fail }: any) {
             Сохранить настройки
           </button>
           <p className="subtle">
-            Наши пороги потери оценки, не метрики Chess.com. Матовые переходы
-            считаются отдельно. Первичный проход может пропустить ошибки.
+            Выбор применяется к новым заданиям. Уже готовые разборы не
+            изменятся. Оценки ошибок могут отличаться от Chess.com.
           </p>
         </section>
       </div>
       <section className="panel">
         <div className="panel-heading">
           <h3>Очередь обработки</h3>
-          <span className="badge">Продолжается без браузера</span>
+          <span className="badge">Можно закрыть вкладку</span>
         </div>
+        <p className="subtle">
+          При локальном запуске оставьте Mac включённым, а обработчик —
+          запущенным. Во время сна обработка приостановится.
+        </p>
         {!jobs.length && <p className="subtle">Заданий пока нет.</p>}
         {jobs.map((j: any) => (
           <div className="job" key={j.id}>
@@ -871,4 +1007,9 @@ function Settings({ value, jobs, refresh, fail }: any) {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+// Reuse the root during Vite updates instead of mounting duplicate applications.
+const rootContainer = document.getElementById("root")! as HTMLElement & {
+  chessRoot?: ReturnType<typeof createRoot>;
+};
+rootContainer.chessRoot ??= createRoot(rootContainer);
+rootContainer.chessRoot.render(<App />);

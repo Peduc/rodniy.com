@@ -173,3 +173,18 @@ test("recursive PGN alternatives and branch comments stay legal", () => {
   assert.throws(() => repertoirePgn("1. e4 (1. d4"));
 });
 after(() => db.close());
+
+test("expanded lessons are legal, cover every repertoire and preserve the demonstrated mate", async () => {
+  const { curriculum } = await import("../shared/curriculum.ts");
+  assert.equal(new Set(curriculum.map((l) => l.id)).size, 8);
+  for (const [index, lesson] of curriculum.entries()) {
+    const c = new Chess();
+    for (const san of lesson.san.split(" ")) c.move(san);
+    assert.ok(c.history().length >= 16);
+    const stored = one("SELECT * FROM lines WHERE id=?", "course-v2-" + index);
+    assert.equal(JSON.parse(stored.moves).length, c.history().length);
+    assert.ok(stored.notes.includes(lesson.idea));
+    if (lesson.id === "englund" && lesson.kind === "Ловушка")
+      assert.ok(c.isCheckmate());
+  }
+});

@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { ErrorStatistics } from "./error-statistics";
+import { tacticLabels } from "../shared/tactics";
+import { useEffect, useState, useRef } from "react";
 import { Chess } from "chess.js";
 import { Board, MoveStrip } from "./Board";
 import { api, date, status } from "./api";
 import { PageTitle, Empty, Filters } from "./main";
 import { playUci } from "../shared/chess";
+import { reviewGuide } from "../shared/review-guide";
 export function Games({ filters, setFilters, navigate, fail }: any) {
   const [data, setData] = useState<any>(null),
     [offset, setOffset] = useState(0);
@@ -402,27 +405,43 @@ export function GameDetail({ id, initialPly, navigate, fail }: any) {
   );
 }
 export function Review({ filters, setFilters, navigate, fail }: any) {
+  const activePuzzle = useRef("");
+  const [saveStatus, setSaveStatus] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState("statistics");
+  const [tactic, setTactic] = useState("");
   const [items, setItems] = useState<any[]>([]),
     [index, setIndex] = useState(0),
     [message, setMessage] = useState(""),
     [show, setShow] = useState(false),
-    [assisted, setAssisted] = useState(false);
-  const load = () =>
-    api("/review?" + new URLSearchParams(filters))
-      .then(setItems)
-      .catch(fail);
+    [assisted, setAssisted] = useState(false),
+    [busy, setBusy] = useState(false),
+    [solved, setSolved] = useState(false),
+    [solution, setSolution] = useState<{ fen: string; move: string; key: string } | null>(null);
   useEffect(() => {
-    load();
+    let cancelled = false;
+    setLoading(true);
+    setItems([]);
     setIndex(0);
-  }, [JSON.stringify(filters)]);
+    api("/review?" + new URLSearchParams({ ...filters, tactic }))
+      .then((rows) => { if (!cancelled) setItems(rows); })
+      .catch((e) => { if (!cancelled) fail(e); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [JSON.stringify(filters), tactic]);
+  const item = items[index];
+  activePuzzle.current = item ? `${item.gameId}:${item.ply}` : "";
   useEffect(() => {
+    setSaveStatus("");
+    setBusy(false);
     setMessage("");
     setShow(false);
     setAssisted(false);
-  }, [index]);
-  const item = items[index];
+    setSolved(false);
+    setSolution(null);
+  }, [item?.gameId, item?.ply]);
   async function move(uci: string) {
-    if (!item) return;
+    if (!item || busy || solved) return;
     try {
       playUci(new Chess(item.fen), uci);
     } catch {
@@ -430,31 +449,51 @@ export function Review({ filters, setFilters, navigate, fail }: any) {
       return;
     }
     const correct = uci === item.analysis.best.bestmove;
-    setMessage(
-      correct
-        ? "Найден рекомендованный ход. Повторение сохранено."
-        : "Легальный ход, но он отличается от рекомендации. Это не доказывает, что он плохой. Попробуйте ещё раз.",
-    );
+    const puzzleKey = `${item.gameId}:${item.ply}`;
+    setMessage(correct ? "Верно! Задача решена." : "Этот ход отличается от рекомендации движка. Попробуйте ещё раз — задача остаётся той же.");
     if (correct) {
-      setShow(true);
+      const resolved = new Chess(item.fen);
+      playUci(resolved, uci);
+      setSolution({ fen: resolved.fen(), move: uci, key: puzzleKey });
+      setShow(true); setSolved(true);
     } else setAssisted(true);
+    setBusy(true);
+    setSaveStatus("Сохраняем попытку…");
     try {
-      await api(`/review/${item.gameId}/${item.ply}`, { correct, assisted });
-      load();
-    } catch (e) {
-      fail(e);
+      const result = await api(`/review/${item.gameId}/${item.ply}`, { correct, assisted }, undefined, 15000);
+      if (activePuzzle.current !== puzzleKey) return;
+      setItems((rows) => rows.map((row) => row.gameId === item.gameId && row.ply === item.ply
+        ? { ...row, ...result, attempts: row.attempts + 1 } : row));
+      setSaveStatus("Прогресс сохранён.");
+    } catch {
+      if (activePuzzle.current === puzzleKey) setSaveStatus("Не удалось подтвердить сохранение попытки. Решение показано на доске; проверьте подключение к серверу.");
+    } finally {
+      if (activePuzzle.current === puzzleKey) setBusy(false);
     }
   }
+
   return (
     <>
       <PageTitle
         eyebrow="ВОЗВРАЩАТЬСЯ, ЧТОБЫ ЗАПОМНИТЬ"
         title="Работа над ошибками"
       >
-        Найдите более сильное решение, прежде чем открыть подсказку.
+        Найдите повторяющиеся проблемы и отработайте их на позициях из своих партий.
       </PageTitle>
-      <Filters value={filters} setValue={setFilters} />
-      {!item ? (
+      <div className="review-tabs" role="tablist" aria-label="Работа над ошибками">
+        <button role="tab" id="errors-stat-tab" aria-controls="errors-stat-panel" aria-selected={view === "statistics"} onClick={() => setView("statistics")}>Статистика и проблемы</button>
+        <button role="tab" id="errors-practice-tab" aria-controls="errors-practice-panel" aria-selected={view === "practice"} onClick={() => setView("practice")}>Тренировка ошибок</button>
+      </div>
+      <Filters value={filters} setValue={(next: any) => { setFilters(next); setTactic(""); }} />
+      <div role="tabpanel" id="errors-stat-panel" aria-labelledby="errors-stat-tab" hidden={view !== "statistics"}>
+        {view === "statistics" && <ErrorStatistics filters={filters} setFilters={setFilters} navigate={navigate} onPractice={(selection: any) => {
+          const { tactic: nextTactic = "", ...changes } = selection;
+          setTactic(nextTactic); setFilters({ ...filters, ...changes }); setView("practice");
+        }} />}
+      </div>
+      <div role="tabpanel" id="errors-practice-panel" aria-labelledby="errors-practice-tab" hidden={view !== "practice"}>
+      <div className="practice-topic"><span>{tactic ? `Тема: ${tacticLabels[tactic] || tactic}` : "Разные партии из выбранной группы"} · сначала новые задачи и повторения</span>{tactic && <button onClick={() => setTactic("")}>Все темы</button>}<button onClick={() => setView("statistics")}>← К статистике</button></div>
+      {loading ? <p role="status" className="panel">Подбираем позиции по выбранной теме…</p> : !item ? (
         <section className="panel">
           <Empty title="Очередь пока пуста">
             После анализа ваших партий здесь появятся позиции для повторения.
@@ -466,25 +505,32 @@ export function Review({ filters, setFilters, navigate, fail }: any) {
             <div className="board-top">
               <span>Ход {item.color === "w" ? "белых" : "чёрных"}</span>
               <span>
-                {index + 1} из {items.length}
+                {index + 1} из {items.length} · {new Set(items.map((r) => r.gameId)).size} партий
               </span>
             </div>
-            <Board fen={item.fen} orientation={item.color} onMove={move} />
+            <Board key={`${item.gameId}:${item.ply}`} fen={solution?.key === `${item.gameId}:${item.ply}` ? solution.fen : item.fen} orientation={item.color} last={solution?.key === `${item.gameId}:${item.ply}` ? solution.move : item.lastMove || undefined} onMove={move} disabled={busy || solved} />
             <div className="board-controls">
-              <button disabled={!index} onClick={() => setIndex(index - 1)}>
+              <button disabled={busy || !index} onClick={() => setIndex(index - 1)}>
                 ← Назад
               </button>
               <button
-                disabled={index >= items.length - 1}
+                disabled={busy || index >= items.length - 1}
                 onClick={() => setIndex(index + 1)}
               >
-                Следующая позиция →
+                Следующая задача →
               </button>
             </div>
           </section>
-          <section className="panel">
+          <section className="panel review-card">
             <span className="eyebrow">ИЗ ВАШЕЙ ПАРТИИ</span>
             <h2>Против {item.opponent}</h2>
+            {(item.rating > 0 || item.opponent_rating > 0) && (
+              <p className="subtle review-ratings">
+                {item.rating > 0 && <span>Ваш рейтинг: <strong>{item.rating}</strong></span>}
+                {item.opponent_rating > 0 && <span>Рейтинг соперника: <strong>{item.opponent_rating}</strong></span>}
+                <small>На момент партии</small>
+              </p>
+            )}
             <p>
               {date(item.date)} · {item.opening} · ход {Math.ceil(item.ply / 2)}
             </p>
@@ -501,23 +547,22 @@ export function Review({ filters, setFilters, navigate, fail }: any) {
               попыток {item.attempts}
             </p>
             {message && (
-              <p role="status" className="notice">
-                {message}
-              </p>
+              <div role="status" className={`review-feedback ${solved ? "correct" : "incorrect"}`}>
+                <strong>{solved ? "✓ Верно — задача решена" : "↻ Пока неверно — попробуйте ещё"}</strong>
+                <p>{solved ? "Переходите к следующей задаче, когда будете готовы." : message}</p>
+                {saveStatus && <p>{saveStatus}</p>}
+              </div>
             )}
-            <button
+            {!show && <button
               onClick={() => {
                 setShow(true);
                 setAssisted(true);
               }}
             >
               Показать рекомендацию
-            </button>
+            </button>}
             {show && (
-              <>
-                <h3>{item.analysis.recommendation}</h3>
-                <p>{item.analysis.explanation}</p>
-              </>
+              <ReviewExplanation item={item} />
             )}
             <hr />
             <button
@@ -526,11 +571,26 @@ export function Review({ filters, setFilters, navigate, fail }: any) {
                 navigate("games", { gameId: item.gameId, ply: item.ply })
               }
             >
-              Полный разбор и продолжение →
+              Открыть разбор партии →
             </button>
           </section>
         </div>
       )}
+      </div>
     </>
   );
+}
+
+function ReviewExplanation({ item }: any) {
+  const guide = reviewGuide(item.fen, item.analysis);
+  return <div className="review-explanation">
+    <div className="review-best"><span>Рекомендуемый ход</span><strong>{item.analysis.recommendation}</strong></div>
+    <h3>Что меняет этот ход</h3>
+    {guide.ideas.map((idea, i) => <p key={i}>{idea}</p>)}
+    {[["Продолжение движка", guide.best], ["После вашего хода в партии", guide.played]].map(([title, moves]) =>
+      (moves as string[]).length > 0 && <div className="review-line" key={title as string}>
+        <strong>{title as string}</strong><div>{(moves as string[]).map((m, i) => <span key={i}>{m}</span>)}</div>
+      </div>)}
+    <details><summary>Оценка движка</summary><p>{item.analysis.explanation}</p></details>
+  </div>;
 }

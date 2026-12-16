@@ -38,10 +38,11 @@ test("root redirects once and chess page serves a real application", async () =>
   assert.equal(bare.status, 302);
   const page = await fetch(origin + "/chess/");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Родной ход/);
+  assert.match(await page.text(), /Rodniy \/ Chess/);
 });
 test("private API, authenticated PGN import, real Stockfish worker, review, export and deduplication", async () => {
   assert.equal((await request("/games")).status, 401);
+  assert.equal((await request("/sync-status")).status, 401);
   assert.equal((await request("/login", { password: "wrong" })).status, 401);
   assert.equal(
     (await request("/login", { password: process.env.OWNER_PASSWORD })).status,
@@ -60,6 +61,9 @@ test("private API, authenticated PGN import, real Stockfish worker, review, expo
   assert.match(result.engine, /Stockfish/);
   const game = (await request("/games/" + id)).data;
   assert.equal(game.analysis_status, "complete");
+  const sync = (await request("/sync-status")).data;
+  assert.equal(sync.games.total, 1);
+  assert.equal(sync.games.done, 1);
   assert.ok(game.moves[2].analysis);
   assert.equal(game.moves[2].analysis.category, "allowed-mate");
   assert.equal(game.moves[2].analysis.played.score.type, "mate");
@@ -67,6 +71,7 @@ test("private API, authenticated PGN import, real Stockfish worker, review, expo
   assert.equal(game.moves[2].analysis.cpLoss, null);
   const review = (await request("/review")).data;
   assert.ok(review.some((x: any) => x.gameId === id && x.ply === 3));
+  assert.equal(review.find((x: any) => x.gameId === id && x.ply === 3).lastMove, "e7e5");
   assert.equal(
     (await request("/import/pgn", { owner: "owner", pgn })).data.results[0]
       .duplicate,
@@ -81,6 +86,32 @@ test("private API, authenticated PGN import, real Stockfish worker, review, expo
       .data.interval,
     1,
   );
+});
+test("review prioritizes recent games and keeps failed puzzles available", async () => {
+  const pgn = '[Event "Recent review"]\n[White "owner"]\n[Black "recent-opponent"]\n[Date "2026.10.30"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1';
+  const imported = await request("/import/pgn", { owner: "owner", pgn });
+  const id = imported.data.results[0].id;
+  await processJob(claimJob());
+  const before = (await request("/review")).data;
+  assert.equal(before[0].gameId, id);
+  assert.equal(new Set(before.slice(0, 2).map((x: any) => x.gameId)).size, 2);
+  const puzzle = before.find((x: any) => x.gameId === id && x.ply === 3);
+  assert.ok(puzzle);
+  await request(`/review/${id}/3`, { correct: false, assisted: false });
+  const after = (await request("/review")).data;
+  assert.equal(after.length, before.length);
+  const retry = after.find((x: any) => x.gameId === id && x.ply === 3);
+  assert.equal(retry.fen, puzzle.fen);
+  assert.equal(retry.attempts, puzzle.attempts + 1);
+});
+test("problem breakdown uses analyzed owner moves and preserves examples", async () => {
+  const stats = (await request("/stats")).data;
+  for (const dimension of ["color", "phase"]) {
+    assert.equal(stats.breakdown[dimension].reduce((n: number, b: any) => n + b.analyzed, 0), stats.analyzed);
+    assert.equal(stats.breakdown[dimension].reduce((n: number, b: any) => n + b.count, 0), stats.mistakes);
+    for (const b of stats.breakdown[dimension]) assert.equal(b.rate, b.analyzed ? b.count * 100 / b.analyzed : 0);
+  }
+  assert.ok(stats.breakdown.tactics.some((b: any) => b.key === "allowed-mate" && b.examples.length));
 });
 test("opening editor, alternatives, transpositions, durable training and PGN export", async () => {
   const rep = (await request("/repertoires/ponziani")).data;
@@ -184,4 +215,89 @@ test("engine legal principal variation, terminal positions, black perspective an
 after(async () => {
   server.close();
   db.close();
+});
+
+test("position coach returns a legal engine recommendation without changing games", async () => {
+  await request("/login", { password: process.env.OWNER_PASSWORD });
+  const before = one("SELECT count(*) AS n FROM games").n;
+  const fen = new Chess().fen();
+  const response = await request("/coach", { fen });
+  assert.equal(response.status, 200);
+  assert.equal(response.data.fen, fen);
+  assert.ok(playUci(new Chess(fen), response.data.best.bestmove));
+  assert.ok(response.data.best.depth > 0);
+  assert.equal(one("SELECT count(*) AS n FROM games").n, before);
+  assert.equal((await request("/coach", { fen: "invalid" })).status, 400);
+});
+
+test("problem topics link to matching review positions and respect color and phase", async () => {
+  const { tacticalMotifs } = await import("../shared/tactics.ts");
+  const stats = (await request("/stats?color=w&phase=opening")).data;
+  assert.ok(stats.breakdown.tactics.length);
+  for (const topic of stats.breakdown.tactics) {
+    const rows = (await request(`/review?color=w&phase=opening&tactic=${topic.key}`)).data;
+    assert.ok(rows.length > 0);
+    assert.equal(rows.length, topic.count);
+    assert.ok(rows.every((row: any) => row.color === "w" && row.phase === "opening" && tacticalMotifs(row.fen, row.analysis).includes(topic.key)));
+  }
+  assert.deepEqual((await request("/review?color=b&tactic=allowed-mate")).data, []);
+  const black = (await request("/stats?color=b")).data;
+  assert.equal(black.mistakes, 0);
+});
+
+test("opening search discovers missing personal lines without mixing other openings", async () => {
+  await request("/import/pgn", { owner: "owner", pgn: '[Event "Search Ponziani"]\n[White "owner"]\n[Black "search-opponent"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. c3 Nf6 4. d4 exd4 5. e5 1-0' });
+  const result = await request("/repertoires/ponziani/search?q=exd4");
+  assert.equal(result.status, 200);
+  assert.ok(result.data.personal.length);
+  const hit = result.data.personal.find((r: any) => r.sans.join(" ") === "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4");
+  assert.ok(hit);
+  assert.equal(hit.ply, 8);
+  assert.equal(hit.path.at(-1), "e5d4");
+  const unrelated = await request("/repertoires/london/search?q=exd4");
+  assert.equal(unrelated.data.personal.length, 0);
+});
+
+test("personal opening practice provides frequencies only inside the selected opening", async () => {
+ const root = ["e2e4", "e7e5", "g1f3", "b8c6", "c2c3"];
+ const result = await request("/repertoires/ponziani/personal", { depth: 3 });
+ assert.equal(result.status, 200);
+ const hit = result.data.branches.find((b: any) => b.sans.join(" ") === "e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4");
+ assert.ok(hit);
+ const replies = await request("/repertoires/ponziani/personal", { path: [...root, "g8f6", "d2d4"], depth: 1 });
+ assert.ok(replies.data.branches.some((b: any) => b.uci === "e5d4"));
+ assert.equal((await request("/repertoires/ponziani/personal", { path: ["d2d4"], depth: 1 })).status, 400);
+});
+
+test("rush serves only the repertoire's legal player positions", async () => {
+  await request("/login", { password: process.env.OWNER_PASSWORD });
+  const result = await request("/rush/positions");
+  assert.equal(result.status, 200);
+  assert.ok(result.data.length >= 8);
+  for (const group of result.data) {
+    assert.ok(group.variants.length > 0);
+    for (const p of group.variants.flatMap((v:any)=>v.positions)) {
+      const c = new Chess(p.fen);
+      assert.equal(c.turn(), group.color);
+      assert.equal(c.isGameOver(), false);
+      assert.ok(p.ply <= 30);
+    }
+  }
+});
+
+
+test("rush counts real positions and persists idempotent learning results", async () => {
+  const result=await request("/rush/positions");
+  const group=result.data.find((g:any)=>g.name === "Дебют Понциани" && g.color === "w");
+  const variant=group.variants.find((v:any)=>!v.prepared);
+  assert.ok(variant);
+  const p=variant.positions[0];assert.ok(p.count>=1);assert.ok(p.weight>0);
+  const body={id:randomUUID(),repertoireId:group.id,variant:variant.id,fen:p.fen,correct:false,assisted:false};
+  assert.equal((await request("/rush/attempt",body)).status,200);
+  await request("/rush/attempt",body);
+  assert.equal(one("SELECT count(*) n FROM rush_attempts WHERE id=?",body.id).n,1);
+  const updated=(await request("/rush/positions")).data.find((g:any)=>g.id===group.id).variants.find((v:any)=>v.id===variant.id);
+  assert.equal(updated.progress.state,"repeat");
+  assert.ok(updated.positions.find((x:any)=>x.fen===p.fen).weight>p.weight);
+  assert.equal((await request("/rush/attempt",{...body,id:randomUUID(),variant:"missing"})).status,400);
 });

@@ -5,3 +5,10 @@ data
 dist
 *.log
 docs/screenshots
+
+internet-speed-monitor
+*.sqlite*
+.env.*
+.github
+*.pem
+.ssh

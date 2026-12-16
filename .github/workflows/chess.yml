@@ -1,0 +1,39 @@
+name: Chess
+on:
+  pull_request:
+  push:
+    branches: [main, feat/chess-training]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: chess-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t chess:test .
+      - run: docker run --rm -e NODE_ENV=test -e DATABASE_PATH=/tmp/test.sqlite chess:test npm test
+      - run: |
+          touch .env
+          docker compose config -q
+          bash -n deploy/update.sh
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          image=ghcr.io/peduc/rodniy.com
+          docker build --label org.opencontainers.image.source=https://github.com/Peduc/rodniy.com -t "$image:$GITHUB_SHA" .
+          docker run --rm -e NODE_ENV=test -e DATABASE_PATH=/tmp/test.sqlite "$image:$GITHUB_SHA" npm test
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$GITHUB_SHA"
+          docker tag "$image:$GITHUB_SHA" "$image:stable"
+          docker push "$image:stable"

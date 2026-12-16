@@ -1,3 +1,5 @@
+import { tacticalMotifs, tacticLabels } from "../shared/tactics.ts";
+const motifCache = new Map<string, string[]>();
 import { openingReferences } from "../shared/openings.ts";
 import { all, one } from "./db.ts";
 import { positionKey, playUci } from "../shared/chess.ts";
@@ -33,9 +35,20 @@ export function statistics(q: Record<string, any>) {
     args.push(q.phase);
   }
   const rows = all(
-    `SELECT g.id,g.date,g.time_class,m.ply,a.result FROM games g JOIN moves m ON m.game_id=g.id LEFT JOIN analysis a ON a.game_id=m.game_id AND a.ply=m.ply WHERE ${f.sql} AND m.color=g.color${extra} ORDER BY g.date`,
+    `SELECT g.id,g.date,g.color,g.time_class,m.ply,m.fen,m.phase,a.result FROM games g JOIN moves m ON m.game_id=g.id LEFT JOIN analysis a ON a.game_id=m.game_id AND a.ply=m.ply WHERE ${f.sql} AND m.color=g.color${extra} ORDER BY g.date`,
     ...args,
   );
+  const breakdown: Record<string, Record<string, any>> = { color: {}, phase: {}, tactics: {} };
+  const add = (dimension: string, key: string, r: any, mistake: boolean) => {
+    const b = breakdown[dimension][key] ||= { key, analyzed: 0, total: 0, count: 0, examples: [] };
+    b.total++;
+    if (r.result) b.analyzed++;
+    if (mistake) {
+      b.count++;
+      b.examples.unshift({ gameId: r.id, ply: r.ply, date: r.date });
+      b.examples = b.examples.slice(0, 3);
+    }
+  };
   const months: Record<string, any> = {};
   const groups: Record<string, any> = {};
   for (const r of rows) {
@@ -50,6 +63,14 @@ export function statistics(q: Record<string, any>) {
     });
     bucket.moves++;
     bucket.gameIds.add(r.id);
+    const parsed = r.result ? JSON.parse(r.result) : null;
+    const isMistake = !!parsed?.severity && (!q.category || parsed.category === q.category);
+    add("color", r.color, r, isMistake);
+    add("phase", r.phase, r, isMistake);
+    if (isMistake) {
+      const motifs = positionMotifs(r.id, r.ply, r.fen, r.result);
+      for (const motif of motifs) add("tactics", motif, r, true);
+    }
     if (!r.result) continue;
     bucket.analyzed++;
     const a = JSON.parse(r.result);
@@ -124,6 +145,9 @@ export function statistics(q: Record<string, any>) {
     mistakes: series.reduce((s, m) => s + m.mistakes, 0),
     series,
     weaknesses,
+    breakdown: Object.fromEntries(Object.entries(breakdown).map(([dimension, groups]) => [dimension,
+      Object.values(groups).map((b: any) => ({ ...b, label: tacticLabels[b.key], rate: b.analyzed ? b.count * 100 / b.analyzed : 0 })).sort((a: any, b: any) => b.count - a.count)
+    ])),
     days,
   };
 }
@@ -213,4 +237,15 @@ export function practicePriorities() {
     }
   }
   return Object.values(totals).sort((a, b) => b.mistakes - a.mistakes);
+}
+
+export function positionMotifs(gameId: string, ply: number, fen: string, result: string) {
+  const key = `${gameId}:${ply}:${result}`;
+  let motifs = motifCache.get(key);
+  if (!motifs) {
+    motifs = tacticalMotifs(fen, JSON.parse(result));
+    if (motifCache.size > 20000) motifCache.clear();
+    motifCache.set(key, motifs);
+  }
+  return motifs;
 }
