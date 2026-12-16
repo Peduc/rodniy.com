@@ -1,6 +1,9 @@
 import { Chess } from "chess.js";
-import { playUci, positionKey } from "./chess.ts";
+import { playUci } from "./chess.ts";
 import { insideOpening } from "./opening-map.ts";
+
+// All FENs in the catalogue are already canonical chess.js output.
+const positionKey = (fen: string) => fen.split(" ", 4).join(" ");
 
 export function rushPositions(root: string[], paths: string[][], color: string) {
   const positions = new Map<string, { fen: string; last?: string; ply: number }>();

@@ -310,3 +310,25 @@ test("favicon and iPhone icon work at root without a session", async () => {
     assert.ok((await r.arrayBuffer()).byteLength > 100);
   }
 });
+
+test("parallel rush requests share one computation without blocking health checks", async () => {
+  const { report } = await import("../server/reports.ts");
+  const pending = report("rush");
+  assert.equal(report("rush"), pending);
+  const [catalog, health] = await Promise.all([pending, fetch(new URL("/health",base))]);
+  assert.ok(catalog.length);
+  assert.equal(health.status, 200);
+});
+
+test("tactical cache is reusable and separates engine results", async () => {
+  const { positionMotifs } = await import("../server/motifs.ts");
+  const fen = new Chess().fen();
+  const count = () => one("SELECT count(*) n FROM motif_cache").n;
+  const baseline = count();
+  const result = JSON.stringify({category:"missed-mate",test:randomUUID()});
+  assert.ok(positionMotifs(fen,result).includes("missed-mate"));
+  positionMotifs(fen,result);
+  assert.equal(count(),baseline+1);
+  assert.ok(positionMotifs(fen,result.replace("missed","allowed")).includes("allowed-mate"));
+  assert.equal(count(),baseline+2);
+});

@@ -1,5 +1,6 @@
-import { tacticalMotifs, tacticLabels } from "../shared/tactics.ts";
-const motifCache = new Map<string, string[]>();
+import { diverseReviewQueue } from "../shared/review-queue.ts";
+import { tacticLabels } from "../shared/tactics.ts";
+import { positionMotifs } from "./motifs.ts";
 import { openingReferences } from "../shared/openings.ts";
 import { all, one } from "./db.ts";
 import { positionKey, playUci } from "../shared/chess.ts";
@@ -35,7 +36,8 @@ export function statistics(q: Record<string, any>) {
     args.push(q.phase);
   }
   const rows = all(
-    `SELECT g.id,g.date,g.color,g.time_class,m.ply,m.fen,m.phase,a.result FROM games g JOIN moves m ON m.game_id=g.id LEFT JOIN analysis a ON a.game_id=m.game_id AND a.ply=m.ply WHERE ${f.sql} AND m.color=g.color${extra} ORDER BY g.date`,
+    `SELECT g.id,g.date,g.color,g.time_class,m.ply,m.fen,m.phase,
+       CASE WHEN a.result IS NULL THEN NULL WHEN json_extract(a.result,'$.severity') IS NULL THEN '{}' ELSE a.result END AS result FROM games g JOIN moves m ON m.game_id=g.id LEFT JOIN analysis a ON a.game_id=m.game_id AND a.ply=m.ply WHERE ${f.sql} AND m.color=g.color${extra} ORDER BY g.date`,
     ...args,
   );
   const breakdown: Record<string, Record<string, any>> = { color: {}, phase: {}, tactics: {} };
@@ -64,16 +66,17 @@ export function statistics(q: Record<string, any>) {
     bucket.moves++;
     bucket.gameIds.add(r.id);
     const parsed = r.result ? JSON.parse(r.result) : null;
+    r.category = parsed?.severity ? parsed.category : null;
     const isMistake = !!parsed?.severity && (!q.category || parsed.category === q.category);
     add("color", r.color, r, isMistake);
     add("phase", r.phase, r, isMistake);
     if (isMistake) {
-      const motifs = positionMotifs(r.id, r.ply, r.fen, r.result);
+      const motifs = positionMotifs(r.fen, r.result);
       for (const motif of motifs) add("tactics", motif, r, true);
     }
     if (!r.result) continue;
     bucket.analyzed++;
-    const a = JSON.parse(r.result);
+    const a = parsed;
     if (a.severity && (!q.category || a.category === q.category)) {
       bucket.mistakes++;
       if (a.severity === "blunder") bucket.severe++;
@@ -105,8 +108,7 @@ export function statistics(q: Record<string, any>) {
   const summarize = (rs: any[], cat: string) => {
     const analyzed = rs.filter((r) => r.result);
     const count = analyzed.filter((r) => {
-      const a = JSON.parse(r.result);
-      return a.severity && a.category === cat;
+      return r.category === cat;
     }).length;
     return {
       moves: rs.length,
@@ -151,11 +153,13 @@ export function statistics(q: Record<string, any>) {
     days,
   };
 }
-export function repertoireLinks(gameId: string) {
+export function repertoireLinks(gameId: string, linePositions = new Map<string, Map<string,number>>()) {
   const game = one("SELECT * FROM games WHERE id=?", gameId);
   const moves = all("SELECT * FROM moves WHERE game_id=? ORDER BY ply", gameId);
+  const keys = moves.map(m => m.fen.split(" ",4).join(" "));
   return all("SELECT * FROM repertoires WHERE color=?", game.color).flatMap(
     (r) => {
+      if (!openingReferences.some(o => o.id === r.id && keys.includes(o.position))) return [];
       const paths = all("SELECT * FROM lines WHERE repertoire_id=?", r.id);
       let best: any;
       let matched = 0;
@@ -163,16 +167,21 @@ export function repertoireLinks(gameId: string) {
       let deviation: number | null = null;
       let mistakes = 0;
       for (const l of paths) {
-        const c = new Chess();
-        const positions = new Map<string, number>();
-        JSON.parse(l.moves).forEach((u: string, i: number) => {
-          playUci(c, u);
-          if (i >= 2) positions.set(positionKey(c.fen()), i + 1);
-        });
+        let positions = linePositions.get(l.id);
+        if (!positions) {
+          const c = new Chess();
+          const index = new Map<string,number>();
+          JSON.parse(l.moves).forEach((u: string, i: number) => {
+            playUci(c, u);
+            if (i >= 2) index.set(positionKey(c.fen()), i + 1);
+          });
+          positions = index;
+          linePositions.set(l.id, positions);
+        }
         let score = 0;
         let first = 0;
         for (const m of moves) {
-          if (positions.has(positionKey(m.fen))) {
+          if (positions.has(keys[m.ply-1])) {
             score++;
             if (!first) first = m.ply;
           }
@@ -183,19 +192,14 @@ export function repertoireLinks(gameId: string) {
           firstMatch = first;
         }
       }
-      // Require a named opening position, not merely a shared first move.
-      const reference = openingReferences.filter((o) => o.id === r.id);
-      const recognized = moves.some((m) =>
-        reference.some((o) => o.position === positionKey(m.fen)),
-      );
-      if (!best || !recognized) return [];
+      if (!best) return [];
       for (const m of moves.filter(
         (m) => m.color === game.color && m.ply >= firstMatch,
       )) {
         const choices = all(
           "SELECT uci FROM repertoire_edges WHERE repertoire_id=? AND position=?",
           r.id,
-          positionKey(m.fen),
+          keys[m.ply-1],
         );
         if (
           choices.length &&
@@ -224,11 +228,12 @@ export function repertoireLinks(gameId: string) {
   );
 }
 export function practicePriorities() {
+  const index = new Map<string, Map<string,number>>();
   const totals: Record<string, any> = {};
   for (const g of all(
     "SELECT game_id, count(*) AS n FROM review GROUP BY game_id ORDER BY n DESC LIMIT 200",
   )) {
-    for (const l of repertoireLinks(g.game_id)) {
+    for (const l of repertoireLinks(g.game_id, index)) {
       if (!l.mistakes) continue;
       const k = l.lineId;
       totals[k] ||= { ...l, games: 0, mistakes: 0 };
@@ -239,13 +244,24 @@ export function practicePriorities() {
   return Object.values(totals).sort((a, b) => b.mistakes - a.mistakes);
 }
 
-export function positionMotifs(gameId: string, ply: number, fen: string, result: string) {
-  const key = `${gameId}:${ply}:${result}`;
-  let motifs = motifCache.get(key);
-  if (!motifs) {
-    motifs = tacticalMotifs(fen, JSON.parse(result));
-    if (motifCache.size > 20000) motifCache.clear();
-    motifCache.set(key, motifs);
+export function reviewPositions(query: Record<string, any>) {
+  const f = gameFilter(query);
+  let extra = "";
+  const args = [...f.args];
+  if (query.phase) {
+    extra += " AND m.phase=?";
+    args.push(query.phase);
   }
-  return motifs;
+  if (query.category) {
+    extra += " AND json_extract(a.result,'$.category')=?";
+    args.push(query.category);
+  }
+  const candidates = all(
+      `SELECT g.id AS gameId,g.date,g.opponent,g.rating,g.opponent_rating,g.color,g.opening,g.url,m.*,(SELECT previous.uci FROM moves previous WHERE previous.game_id=m.game_id AND previous.ply=m.ply-1 AND previous.color<>m.color) AS lastMove,a.result,r.due,r.attempts FROM review r JOIN games g ON g.id=r.game_id JOIN moves m ON m.game_id=r.game_id AND m.ply=r.ply JOIN analysis a ON a.game_id=r.game_id AND a.ply=r.ply WHERE ${f.sql}${extra} ORDER BY g.date DESC,g.id,m.ply`,
+      ...args,
+    );
+  const matching = query.tactic
+    ? candidates.filter((m) => positionMotifs(m.fen, m.result).includes(String(query.tactic)))
+    : candidates;
+  return diverseReviewQueue(matching).map((m) => ({ ...m, analysis: JSON.parse(m.result) }));
 }

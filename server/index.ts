@@ -1,6 +1,5 @@
 import { queueImport, syncPlan } from "./sync.ts";
-import { rushCatalog } from "./rush-catalog.ts";
-import { diverseReviewQueue } from "../shared/review-queue.ts";
+import { report } from "./reports.ts";
 import { personalBranches } from "../shared/personal-branches.ts";
 import { matchingPlies } from "../shared/variation-search.ts";
 import { openingMapRoot, insideOpening } from "../shared/opening-map.ts";
@@ -24,11 +23,8 @@ import { Engine, defaults } from "./engine.ts";
 import { username, explorer, ratings, speeds } from "./providers.ts";
 import { importGame, queueAnalysis } from "./importer.ts";
 import {
-  statistics,
-  positionMotifs,
   gameFilter,
   repertoireLinks,
-  practicePriorities,
 } from "./analytics.ts";
 import {
   splitPgn,
@@ -238,8 +234,8 @@ api.post("/jobs/:id/retry", (req, res) => {
   );
   res.json({ ok: true });
 });
-api.get("/practice-priorities", (req, res) => res.json(practicePriorities()));
-api.get("/stats", (req, res) => res.json(statistics(req.query)));
+api.get("/practice-priorities", async (req, res) => res.json(await report("priorities")));
+api.get("/stats", async (req, res) => res.json(await report("stats", req.query)));
 api.get("/games", (req, res) => {
   const f = gameFilter(req.query);
   if (req.query.phase) {
@@ -305,28 +301,7 @@ api.post("/position", (req, res) => {
   }
   res.json({ id: enqueue("position", { ...b, ...history }) });
 });
-api.get("/review", (req, res) => {
-  const f = gameFilter(req.query);
-  let extra = "";
-  const args = [...f.args];
-  if (req.query.phase) {
-    extra += " AND m.phase=?";
-    args.push(req.query.phase);
-  }
-  if (req.query.category) {
-    extra += " AND json_extract(a.result,'$.category')=?";
-    args.push(req.query.category);
-  }
-  const candidates = all(
-      `SELECT g.id AS gameId,g.date,g.opponent,g.rating,g.opponent_rating,g.color,g.opening,g.url,m.*,(SELECT previous.uci FROM moves previous WHERE previous.game_id=m.game_id AND previous.ply=m.ply-1 AND previous.color<>m.color) AS lastMove,a.result,r.due,r.attempts FROM review r JOIN games g ON g.id=r.game_id JOIN moves m ON m.game_id=r.game_id AND m.ply=r.ply JOIN analysis a ON a.game_id=r.game_id AND a.ply=r.ply WHERE ${f.sql}${extra} ORDER BY g.date DESC,g.id,m.ply`,
-      ...args,
-    );
-  const matching = req.query.tactic
-    ? candidates.filter((m) => positionMotifs(m.gameId, m.ply, m.fen, m.result).includes(String(req.query.tactic)))
-    : candidates;
-  res.json(diverseReviewQueue(matching).map((m) => ({ ...m, analysis: JSON.parse(m.result) })));
-
-});
+api.get("/review", async (req, res) => res.json(await report("review", req.query)));
 api.post("/review/:id/:ply", (req, res) => {
   const r = one(
     "SELECT * FROM review WHERE game_id=? AND ply=?",
@@ -539,12 +514,11 @@ api.get("/repertoires/:id/pgn", (req, res) => {
         .join("\n\n"),
     );
 });
-api.get("/rush/positions", (_req, res) => res.json(rushCatalog()));
-api.post("/rush/attempt", (req, res) => {
+api.get("/rush/positions", async (_req, res) => res.json(await report("rush")));
+api.post("/rush/attempt", async (req, res) => {
   const b = z.object({ id:z.string().uuid(), repertoireId:z.string().max(100), variant:z.string().max(100), fen:z.string().max(150), correct:z.boolean(), assisted:z.boolean() }).parse(req.body);
   new Chess(b.fen);
-  const group=rushCatalog().find(g=>g.id===b.repertoireId);
-  if (!group?.variants.some((v:any)=>v.id===b.variant && v.positions.some((p:any)=>positionKey(p.fen)===positionKey(b.fen)))) return res.status(400).json({error:"Позиция не найдена в ваших партиях."});
+  if (!await report("validate", b)) return res.status(400).json({error:"Позиция не найдена в ваших партиях."});
   run("INSERT OR IGNORE INTO rush_attempts VALUES(?,?,?,?,?,?,?)",b.id,b.repertoireId,b.variant,b.fen,+b.correct,+b.assisted,Date.now());
   res.json({saved:true});
 });
