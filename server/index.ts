@@ -1,7 +1,9 @@
+import { gunzip } from "node:zlib";
+import { promisify } from "node:util";
+import { DatabaseSync } from "node:sqlite";
+import { pipeline } from "node:stream/promises";
 import { queueImport, syncPlan } from "./sync.ts";
 import { report } from "./reports.ts";
-import { personalBranches } from "../shared/personal-branches.ts";
-import { matchingPlies } from "../shared/variation-search.ts";
 import { openingMapRoot, insideOpening } from "../shared/opening-map.ts";
 import express from "express";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
@@ -19,13 +21,9 @@ import {
   rebuildEdges,
   transaction,
 } from "./db.ts";
-import { Engine, defaults } from "./engine.ts";
+import { Engine, defaults, cachedCoach } from "./engine.ts";
 import { username, explorer, ratings, speeds } from "./providers.ts";
 import { importGame, queueAnalysis } from "./importer.ts";
-import {
-  gameFilter,
-  repertoireLinks,
-} from "./analytics.ts";
 import {
   splitPgn,
   replay,
@@ -234,41 +232,22 @@ api.post("/jobs/:id/retry", (req, res) => {
   );
   res.json({ ok: true });
 });
-api.get("/practice-priorities", async (req, res) => res.json(await report("priorities")));
-api.get("/stats", async (req, res) => res.json(await report("stats", req.query)));
-api.get("/games", (req, res) => {
-  const f = gameFilter(req.query);
-  if (req.query.phase) {
-    f.sql +=
-      " AND EXISTS (SELECT 1 FROM moves m WHERE m.game_id=g.id AND m.color=g.color AND m.phase=?)";
-    f.args.push(req.query.phase);
+// Reuse the compressed report directly, including across the process boundary.
+const decompress = promisify(gunzip);
+async function sendReport(res: express.Response, body: Buffer) {
+  res.type("application/json").vary("Accept-Encoding");
+  if (res.req.acceptsEncodings("gzip")) {
+    return res.set("Content-Encoding", "gzip").send(body);
   }
-  if (req.query.category) {
-    f.sql +=
-      " AND EXISTS (SELECT 1 FROM analysis a WHERE a.game_id=g.id AND json_extract(a.result,'$.category')=?)";
-    f.args.push(req.query.category);
-  }
-
-  res.json({
-    items: all(
-      `SELECT g.*, (SELECT count(*) FROM analysis a WHERE a.game_id=g.id) AS analyzed FROM games g WHERE ${f.sql} ORDER BY g.date DESC LIMIT 100 OFFSET ?`,
-      ...f.args,
-      Math.max(0, Number(req.query.offset) || 0),
-    ),
-    total: one(`SELECT count(*) AS n FROM games g WHERE ${f.sql}`, ...f.args).n,
-  });
-});
-api.get("/games/:id", (req, res) => {
-  const g = one("SELECT * FROM games WHERE id=?", req.params.id);
-  if (!g) return res.status(404).json({ error: "Партия не найдена." });
-  res.json({
-    ...g,
-    moves: all(
-      "SELECT m.*,a.result FROM moves m LEFT JOIN analysis a ON a.game_id=m.game_id AND a.ply=m.ply WHERE m.game_id=? ORDER BY m.ply",
-      g.id,
-    ).map((m) => ({ ...m, analysis: m.result ? JSON.parse(m.result) : null })),
-    links: repertoireLinks(g.id),
-  });
+  return res.send(await decompress(body));
+}
+api.get("/practice-priorities", async (req, res) => sendReport(res, await report("priorities")));
+api.get("/stats", async (req, res) => sendReport(res, await report("stats", req.query)));
+api.get("/games", async (req, res) => sendReport(res, await report("games",req.query)));
+api.get("/games/:id", async (req, res) => {
+  const game = await report("detail", {id:req.params.id});
+  if (!game) return res.status(404).json({ error: "Партия не найдена." });
+  return sendReport(res, game);
 });
 api.post("/games/:id/analyze", (req, res) => {
   if (!one("SELECT id FROM games WHERE id=?", req.params.id))
@@ -301,7 +280,7 @@ api.post("/position", (req, res) => {
   }
   res.json({ id: enqueue("position", { ...b, ...history }) });
 });
-api.get("/review", async (req, res) => res.json(await report("review", req.query)));
+api.get("/review", async (req, res) => sendReport(res, await report("review", req.query)));
 api.post("/review/:id/:ply", (req, res) => {
   const r = one(
     "SELECT * FROM review WHERE game_id=? AND ply=?",
@@ -365,54 +344,20 @@ api.get("/repertoires/:id", (req, res) => {
     ),
   });
 });
-api.post("/repertoires/:id/personal", (req, res) => {
+api.post("/repertoires/:id/personal", async (req, res) => {
   const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);
   if (!rep) return res.status(404).json({ error: "Дебют не найден." });
   const b = z.object({ path: z.array(z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)).max(100).optional(), depth: z.number().int().min(1).max(7).default(3) }).parse(req.body);
   const lines = all("SELECT moves FROM lines WHERE repertoire_id=?", rep.id).map((l) => ({ moves: JSON.parse(l.moves) }));
   const root = openingMapRoot(rep.id, lines), prefix = b.path || root;
   if (!insideOpening(root, prefix)) return res.status(400).json({ error: "Позиция находится вне выбранного дебюта." });
-  const games = new Map<string, any>();
-  for (const r of all("SELECT g.id,m.uci,m.san FROM games g JOIN moves m ON m.game_id=g.id WHERE g.color=? AND m.ply<=100 ORDER BY g.id,m.ply", rep.color)) {
-    if (!games.has(r.id)) games.set(r.id, { id: r.id, moves: [], sans: [] });
-    games.get(r.id).moves.push(r.uci); games.get(r.id).sans.push(r.san);
-  }
-  res.json(personalBranches([...games.values()], prefix, b.depth));
+  return sendReport(res, await report("personal", {color:rep.color,prefix,depth:b.depth}));
 });
-api.get("/repertoires/:id/search", (req, res) => {
+api.get("/repertoires/:id/search", async (req, res) => {
   const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);
   if (!rep) return res.status(404).json({ error: "Дебют не найден." });
   const query = z.string().trim().min(2).max(100).parse(req.query.q);
-  const lines = all("SELECT * FROM lines WHERE repertoire_id=?", rep.id).map((l) => ({ ...l, moves: JSON.parse(l.moves) }));
-  const root = openingMapRoot(rep.id, lines);
-  const prepared: any[] = [];
-  for (const line of lines) {
-    const c = new Chess();
-    const sans = line.moves.map((m: string) => playUci(c, m).san);
-    const matches = matchingPlies(sans, query);
-    if (!matches.length && line.name.toLowerCase().includes(query.toLowerCase())) matches.push(Math.min(root.length, line.moves.length));
-    for (const ply of matches) prepared.push({ lineId: line.id, name: line.name, path: line.moves.slice(0, ply), sans: sans.slice(0, ply), ply });
-  }
-  const games = new Map<string, any[]>();
-  for (const row of all("SELECT g.id,g.date,m.uci,m.san,m.ply FROM games g JOIN moves m ON m.game_id=g.id WHERE g.color=? AND m.ply<=40 ORDER BY g.date DESC,g.id,m.ply", rep.color)) {
-    if (!games.has(row.id)) games.set(row.id, []);
-    games.get(row.id)!.push(row);
-  }
-  const found = new Map<string, any>();
-  for (const rows of games.values()) {
-    const moves = rows.map((r) => r.uci);
-    if (!insideOpening(root, moves)) continue;
-    const sans = rows.map((r) => r.san);
-    for (const ply of matchingPlies(sans, query).filter((p) => p >= root.length)) {
-      const path = moves.slice(0, ply), key = path.join(" ");
-      if (!found.has(key)) found.set(key, { path, sans: sans.slice(0, ply), ply, games: 0, date: rows[0].date, gameId: rows[0].id,
-        lineId: lines.find((l) => path.every((m, i) => l.moves[i] === m))?.id });
-      found.get(key).games++;
-    }
-  }
-  const personal = [...found.values()].sort((a, b) => b.games - a.games);
-  res.json({ prepared: prepared.slice(0, 30), personal: personal.slice(0, 30), preparedTotal: prepared.length, personalTotal: personal.length,
-    games: personal.reduce((n, row) => n + row.games, 0) });
+  return sendReport(res, await report("search",{id:rep.id,color:rep.color,query}));
 });
 api.put("/repertoires/:id", (req, res) => {
   run(
@@ -514,7 +459,7 @@ api.get("/repertoires/:id/pgn", (req, res) => {
         .join("\n\n"),
     );
 });
-api.get("/rush/positions", async (_req, res) => res.json(await report("rush")));
+api.get("/rush/positions", async (_req, res) => sendReport(res, await report("rush")));
 api.post("/rush/attempt", async (req, res) => {
   const b = z.object({ id:z.string().uuid(), repertoireId:z.string().max(100), variant:z.string().max(100), fen:z.string().max(150), correct:z.boolean(), assisted:z.boolean() }).parse(req.body);
   new Chess(b.fen);
@@ -526,6 +471,8 @@ let coachBusy = false;
 api.post("/coach", async (req, res) => {
   const fen = z.string().max(150).parse(req.body.fen);
   try { new Chess(fen); } catch { return res.status(400).json({ error: "Некорректная позиция." }); }
+  const cached = cachedCoach(fen, 200000);
+  if (cached) return res.json({ fen, best: cached });
   if (coachBusy) return res.status(429).json({ error: "Компьютер завершает предыдущий совет. Повторите через несколько секунд." });
   coachBusy = true;
   let engine: Engine | undefined;
@@ -629,7 +576,7 @@ api.post("/training/line", (req, res) => {
   );
   res.json({ ok: true });
 });
-api.get("/export", (req, res) => {
+api.get("/export", async (req, res) => {
   const tables = [
     "settings",
     "games",
@@ -645,13 +592,32 @@ api.get("/export", (req, res) => {
     "line_training",
     "review",
   ];
-  res.attachment("rodniy-chess-export.json").json({
-    version: 1,
-    exported: new Date().toISOString(),
-    tables: Object.fromEntries(
-      tables.map((t) => [t, all("SELECT * FROM " + t)]),
-    ),
-  });
+  async function* exportRows() {
+    const snapshot = new DatabaseSync(resolve(process.env.DATABASE_PATH || "data/chess.sqlite"), { readOnly: true });
+    try {
+      snapshot.exec("BEGIN");
+      yield '{"version":1,"exported":' + JSON.stringify(new Date()) + ',"tables":{';
+      for (const [index, table] of tables.entries()) {
+        yield (index ? "," : "") + JSON.stringify(table) + ":[";
+        let chunk = "", separator = "";
+        for (const row of snapshot.prepare("SELECT * FROM " + table).iterate()) {
+          chunk += separator + JSON.stringify(row);
+          separator = ",";
+          if (chunk.length >= 65536) {
+            yield chunk;
+            chunk = "";
+            await new Promise<void>(resolve => setImmediate(resolve));
+          }
+        }
+        yield chunk + "]";
+      }
+      yield "}}";
+    } finally {
+      snapshot.close();
+    }
+  }
+  res.attachment("rodniy-chess-export.json").type("application/json");
+  await pipeline(exportRows(), res);
 });
 app.use("/chess/api", api);
 for (const icon of ["favicon.ico", "apple-touch-icon.png"]) {
@@ -668,6 +634,7 @@ app.use(
     res: express.Response,
     next: express.NextFunction,
   ) => {
+    if (res.headersSent) return next(err);
     console.error(err.message);
     res
       .status(

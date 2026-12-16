@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { Chess } from "chess.js";
-import { one, run } from "./db.ts";
+import { one, run, setting, setSetting } from "./db.ts";
 import { type Score, loss, uci } from "../shared/chess.ts";
 export type Settings = {
   screenNodes: number;
@@ -92,6 +92,8 @@ export class Engine {
       () => this.send("uci"),
     );
     this.listeners.delete(fn);
+    if (this.engine && setting(engineSetting, "") !== this.engine)
+      setSetting(engineSetting, this.engine);
     this.send("setoption name Hash value 64");
     this.send("setoption name Threads value 1");
     await this.wait(
@@ -105,22 +107,7 @@ export class Engine {
     root?: string,
     history?: { start: string; moves: string[] },
   ): Promise<Search> {
-    const key = createHash("sha256")
-      .update(
-        JSON.stringify({
-          fen,
-          history,
-          engine: this.engine,
-          package: JSON.parse(
-            readFileSync("node_modules/stockfish/package.json", "utf8"),
-          ).version,
-          nodes,
-          root,
-          hash: 64,
-          threads: 1,
-        }),
-      )
-      .digest("hex");
+    const key = engineKey(this.engine, fen, nodes, root, history);
     const cached = one("SELECT result FROM engine_cache WHERE key=?", key);
     if (cached) return JSON.parse(cached.result);
     const c = new Chess(fen);
@@ -220,4 +207,41 @@ export function explain(
   if (result.category === "allowed-mate")
     return `После ${played} движок находит форсированный мат соперника. Альтернатива: ${recommended}.`;
   return `При одинаковом лимите узлов ход ${played} уступает ${recommended} на ${((result.cpLoss || 0) / 100).toFixed(2)} пешки по оценке движка. Причина позиционной потери автоматически не установлена.`;
+}
+
+const stockfishVersion = JSON.parse(
+  readFileSync("node_modules/stockfish/package.json", "utf8"),
+).version;
+const engineSetting = "stockfish-name:" + stockfishVersion;
+function engineKey(
+  engine: string,
+  fen: string,
+  nodes: number,
+  root?: string,
+  history?: { start: string; moves: string[] },
+) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        fen,
+        history,
+        engine,
+        package: stockfishVersion,
+        nodes,
+        root,
+        hash: 64,
+        threads: 1,
+      }),
+    )
+    .digest("hex");
+}
+
+export function cachedCoach(fen: string, nodes: number): Search | undefined {
+  const engine = setting(engineSetting, "");
+  if (!engine) return;
+  const cached = one(
+    "SELECT result FROM engine_cache WHERE key=?",
+    engineKey(engine, fen, nodes),
+  );
+  if (cached) return JSON.parse(cached.result);
 }

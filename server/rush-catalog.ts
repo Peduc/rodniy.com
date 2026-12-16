@@ -1,6 +1,7 @@
+import { revision } from "./report-cache.ts";
 import { createHash } from "node:crypto";
 import { Chess } from "chess.js";
-import { all, one, setting } from "./db.ts";
+import { all, setting } from "./db.ts";
 import { openingReferences } from "../shared/openings.ts";
 import { uci } from "../shared/chess.ts";
 import { insideOpening } from "../shared/opening-map.ts";
@@ -70,10 +71,9 @@ function buildCatalog() {
 }
 let cached:any[]=[];
 let cacheKey="";
-let cachedAt=0;
 export function rushCatalog() {
-  const key=JSON.stringify([setting("owner",""),one("SELECT count(*) n,max(date) latest FROM games"),one("SELECT count(*) n FROM analysis"),all("SELECT id,moves FROM lines")]);
-  if(key!==cacheKey && Date.now()-cachedAt>30000 || !cached.length) {cached=buildCatalog();cacheKey=key;cachedAt=Date.now();}
+  const key=revision("validate");
+  if(key!==cacheKey || !cached.length) {cached=buildCatalog();cacheKey=key;}
   const attempts=all("SELECT * FROM rush_attempts ORDER BY created");
   const history=new Map<string,any[]>();
   for(const a of attempts){const key=a.repertoire_id+":"+a.variant;const list=history.get(key)||[];list.push(a);history.set(key,list);}
