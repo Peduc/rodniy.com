@@ -1,0 +1,3 @@
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/10 * * * * root bash /opt/rodniy/deploy/update.sh update >> /var/log/rodniy-update.log 2>&1
+17 2 * * * root bash /opt/rodniy/deploy/update.sh backup >> /var/log/rodniy-backup.log 2>&1
