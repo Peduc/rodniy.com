@@ -41,6 +41,7 @@ function sans(moves: string[]) {
   return moves.map((m) => playUci(c, m).san);
 }
 export function Repertoire({ training, target, fail, navigate }: any) {
+  const settingsDialog = useRef<HTMLDialogElement>(null);
   const [exploring, setExploring] = useState(false);
   const [freeContinuation, setFreeContinuation] = useState(false);
   const [sideTab, setSideTab] = useState("moves");
@@ -74,11 +75,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   function showBoard() {
     document.getElementById("repertoire-board")?.scrollIntoView({block:"start"});
   }
-  useEffect(() => {
-    if (!running || !window.matchMedia("(max-width: 850px)").matches) return;
-    const frame = requestAnimationFrame(showBoard);
-    return () => cancelAnimationFrame(frame);
-  }, [running]);
   const scopedPractice = !!(training && target?.id === selected && target?.explorerPractice && rep && target?.startPath && insideOpening(openingMapRoot(rep.id, rep.lines), target.startPath));
   const personalPractice = scopedPractice && !!target?.personalPractice;
   const entryPath: string[] = training && target?.id === selected && target?.startPath && rep && (scopedPractice || continuationLine(rep.lines, target.startPath, target.lineId)) ? target.startPath : [];
@@ -100,6 +96,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   useEffect(() => {
     session.current++;
     setExploring(false);
+    setHint(false);
     setFreeContinuation(false);
     setRunning(false);
     setPath([]);
@@ -125,6 +122,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     session.current++;
     setPendingReply(null);
     setPath([]);
+    setMapOpen(!training);
   }, [training]);
   useEffect(() => {
     if (!training || !target || !rep || rep.id !== selected || target.id !== selected || entryApplied.current === target) return;
@@ -139,6 +137,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       return;
     }
     if (branch) setLineId(branch.id);
+    setHint(false);
+    setExploring(false);
+    setFreeContinuation(false);
     setPath(target.startPath || []);
     setMode(scopedPractice ? "weighted" : "line");
     setMovement("auto");
@@ -531,80 +532,78 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         Загружаем репертуар…
       </div>
     );
-  return (
-    <>
-      <PageTitle
-        eyebrow={training ? "ОТ ЗНАНИЯ К ПРИВЫЧКЕ" : "ВАША КАРТА ДЕБЮТОВ"}
-        title={training ? "Практика за доской" : "Мой репертуар"}
-        action={
-          <button
-            className="primary"
-            onClick={() =>
-              navigate(training ? "repertoire" : "training", {
-                id: selected,
-                lineId,
-              })
-            }
-          >
-            {training ? "Изучить карту" : "Тренировать дебют"} ↗
-          </button>
-        }
-      >
-        {training
-          ? "Вспоминайте самостоятельно. Возвращайтесь к трудным позициям."
-          : "Восемь дебютов: изучайте варианты, понимайте идеи и закрепляйте ходы."}
-      </PageTitle>
-      <div className="repertoire-tabs">
-        {list.map((r) => (
-          <button
-            key={r.id}
-            className={r.id === selected ? "active" : ""}
-            disabled={busy}
-            onClick={() => setSelected(r.id)}
-          >
-            <span>
-              <i aria-hidden="true" className={"side-token " + r.color} />{" "}
-              {r.name}
-            </span>
-            <small>
-              {r.color === "w" ? "За белых" : "За чёрных"} · Веток:{" "}
-              {r.lineCount}
-            </small>
-          </button>
-        ))}
-      </div>
-      <div className="opening-heading">
-        <div>
-          <span className="eyebrow">
-            {rep.color === "w" ? "ЗА БЕЛЫХ" : "ЗА ЧЁРНЫХ"} · {rep.english}
-          </span>
-          <h2>{rep.name}</h2>
-        </div>
-        <span className="badge">{rep.lines.length} подготовленных веток</span>
-      </div>
-      <div className="mobile-board-links">
-        {training && !running ?
-          <button className="primary" onClick={start} disabled={busy || !line || rep.id !== selected}>Начать тренировку</button> :
-          <button className="primary" onClick={showBoard}>К доске ↓</button>}
-        {training && <button onClick={() => document.querySelector(".training-controls")?.scrollIntoView()}>Режим</button>}
-      </div>
+  const resources = <>
       <PersonalBranches key={`personal-${selected}`} id={selected} name={rep.name} onTrain={(branch: any) => navigate("training", { id: selected, startPath: branch.path, explorerPractice: true, personalPractice: true })} />
       <VariationSearch key={selected} id={selected} name={rep.name} onOpen={(result: any) => {
         if (result.lineId) setLineId(result.lineId);
         explore(result.path);
-        requestAnimationFrame(() => document.getElementById("repertoire-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        requestAnimationFrame(() => document.querySelector(training ? ".practice-toolbar" : "#repertoire-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       }} onTrain={(result: any) => navigate("training", { id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />
-      {!training && <CoverageMap rep={rep} current={path} explorer={explorer} loading={explorerLoading} error={explorerError}
-        onSelect={setPath} onTrain={(moves: string[]) => {
-          const branch = continuationLine<any>(rep.lines, moves, lineId);
-          if (!branch && !insideOpening(openingMapRoot(rep.id, rep.lines), moves)) return;
-          navigate("training", { id: selected, lineId: branch?.id, startPath: moves, explorerPractice: !branch });
-        }} ratings={rs} speeds={ss} setRatings={setRs} setSpeeds={setSs} />}
-      {!training && <StudyMap rep={rep} selectedLine={lineId}
-        onStudy={(id: string) => { setLineId(id); setPath([]); setMessage(""); }}
-        onTrain={(id: string) => navigate("training", { id: selected, lineId: id })} />}
-      {training && (
-        <section className="panel training-controls">
+  </>;
+  const branchStatus = (
+      <section className="branch-status" aria-label="Текущая ветка">
+        <div>
+          <small>СЕЙЧАС ИЗУЧАЕМ</small>
+          <strong>{scopedPractice ? `${rep.name} · ${personalPractice ? "Мои партии" : "Lichess"}` : line?.name || rep.name}</strong>
+          <span>
+            {Math.ceil((scopedPractice ? Math.max(0, path.length - entryPath.length) : path.length) / 2)} из{" "}
+            {scopedPractice ? length / 2 : Math.ceil((line?.moves.length || 0) / 2)} ходов ·{" "}
+            {running
+              ? busy
+                ? "Компьютер думает…"
+                : pendingReply?.path === path.join(" ") ? `Передвиньте за соперника: ${playUci(new Chess(fen), pendingReply.uci).san}` : "Ваш ход"
+              : "Разбор ветки"}
+          </span>
+        </div>
+        <div className="branch-frequency">
+          <small>ЧАСТОТА ПОСЛЕДНЕГО ХОДА · LICHESS</small>
+          {branchStats?.path === path.join(" ") && branchStats.move ? (
+            <>
+              <strong>
+                {branchStats.move.san} ·{" "}
+                {(100 * branchStats.move.frequency).toLocaleString("ru-RU", {
+                  maximumFractionDigits: 1,
+                })}
+                %
+              </strong>
+              <span>
+                {compactNumber(branchStats.move.count)} из{" "}
+                {compactNumber(branchStats.total)} партий
+              </span>
+            </>
+          ) : (
+            <>
+              <strong>
+                {path.length
+                  ? branchStats?.path === path.join(" ")
+                    ? "Нет данных"
+                    : "Уточняем частоту…"
+                  : "Сделайте первый ход"}
+              </strong>
+              <span>В выбранной группе рейтинга и контроля</span>
+            </>
+          )}
+
+        </div>
+      </section>
+  );
+  return (
+    <>
+      {training ? (
+        <div className="practice-toolbar">
+          <select aria-label="Дебют" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>
+            {list.map(r => <option key={r.id} value={r.id}>{r.name} · {r.color === "w" ? "белые" : "чёрные"}</option>)}
+          </select>
+          {running
+            ? <button onClick={() => explore()}>Ⅱ Пауза</button>
+            : <button className="primary" disabled={busy || !line || rep.id !== selected} onClick={start} title={path.length ? "Начать тренировку с исходной позиции" : "Начать тренировку"}>▶ Старт</button>}
+          <button className="practice-gear" aria-label="Настройки тренировки" title="Настройки тренировки" aria-haspopup="dialog" onClick={() => settingsDialog.current?.showModal()}>⚙︎</button>
+          <dialog ref={settingsDialog} className="panel practice-settings" aria-labelledby="practice-title">
+            <div className="panel-heading">
+              <h3 id="practice-title">Настройки тренировки</h3>
+              <button aria-label="Закрыть настройки" onClick={() => settingsDialog.current?.close()}>×</button>
+            </div>
+            {running && <button onClick={() => explore()}>Приостановить для изменения настроек</button>}
           <div className="form-row">
             <label>
               Как выбираем продолжение
@@ -643,30 +642,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               />
             </label>
           </div>
-          <div className="row">
-            <button
-              className="primary"
-              disabled={busy || running || !line || rep.id !== selected}
-              onClick={start}
-            >
-              Начать тренировку →
-            </button>
-            <button
-              disabled={!running || busy || at(path).turn() !== rep.color || !hintMove}
-              onClick={() => {
-                setHint(true);
-                setAssisted(true);
-                setHadHelp(true);
-              }}
-            >
-              Подсказка
-            </button>
-            <button disabled={!path.length || running} onClick={saveLine}>
-              Сохранить ветку
-            </button>
-          </div>
-          {personalPractice && <p className="notice">Источник ответов: ваши партии в этом дебюте. Без продолжений в истории отвечает Stockfish. Ваши прошлые ходы не считаются эталоном правильной игры.</p>}
-          {hint && <p role="status">На доске подсвечена фигура. Найдите, куда ей пойти.</p>}
+          {personalPractice && <p className="subtle">Ответы взяты из ваших партий. Если продолжений нет, отвечает Stockfish.</p>}
           <p className="subtle">
             {movement === "auto"
               ? "Ответы соперника передвигаются автоматически."
@@ -676,55 +652,73 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             {" "}Свои ходы за {rep.color === "w" ? "белых" : "чёрных"} вспоминайте самостоятельно.
 
           </p>
-        </section>
-      )}
-      <section className="branch-status" aria-label="Текущая ветка">
+            <div className="row">
+              <button onClick={() => navigate("repertoire", { id: selected, lineId })}>Изучить карту ↗</button>
+              <button className="primary" onClick={() => settingsDialog.current?.close()}>Готово</button>
+            </div>
+          </dialog>
+        </div>
+      ) : <>
+      <PageTitle
+        eyebrow={"ВАША КАРТА ДЕБЮТОВ"}
+        title={"Мой репертуар"}
+        action={
+          <button
+            className="primary"
+            onClick={() =>
+              navigate("training", {
+                id: selected,
+                lineId,
+              })
+            }
+          >
+            Тренировать дебют ↗
+          </button>
+        }
+      >
+        Восемь дебютов: изучайте варианты, понимайте идеи и закрепляйте ходы.
+      </PageTitle>
+      <div className="repertoire-tabs">
+        {list.map((r) => (
+          <button
+            key={r.id}
+            className={r.id === selected ? "active" : ""}
+            disabled={busy}
+            onClick={() => setSelected(r.id)}
+          >
+            <span>
+              <i aria-hidden="true" className={"side-token " + r.color} />{" "}
+              {r.name}
+            </span>
+            <small>
+              {r.color === "w" ? "За белых" : "За чёрных"} · Веток:{" "}
+              {r.lineCount}
+            </small>
+          </button>
+        ))}
+      </div>
+      <div className="opening-heading">
         <div>
-          <small>СЕЙЧАС ИЗУЧАЕМ</small>
-          <strong>{scopedPractice ? `${rep.name} · продолжение по Lichess` : line?.name || rep.name}</strong>
-          <span>
-            {Math.ceil((scopedPractice ? path.length - entryPath.length : path.length) / 2)} из{" "}
-            {scopedPractice ? length / 2 : Math.ceil((line?.moves.length || 0) / 2)} ходов ·{" "}
-            {running
-              ? busy
-                ? "Компьютер думает…"
-                : pendingReply?.path === path.join(" ") ? `Передвиньте за соперника: ${playUci(new Chess(fen), pendingReply.uci).san}` : "Ваш ход"
-              : "Разбор ветки"}
+          <span className="eyebrow">
+            {rep.color === "w" ? "ЗА БЕЛЫХ" : "ЗА ЧЁРНЫХ"} · {rep.english}
           </span>
+          <h2>{rep.name}</h2>
         </div>
-        <div className="branch-frequency">
-          <small>ЧАСТОТА ПОСЛЕДНЕГО ХОДА · LICHESS</small>
-          {branchStats?.path === path.join(" ") && branchStats.move ? (
-            <>
-              <strong>
-                {branchStats.move.san} ·{" "}
-                {(100 * branchStats.move.frequency).toLocaleString("ru-RU", {
-                  maximumFractionDigits: 1,
-                })}
-                %
-              </strong>
-              <span>
-                {compactNumber(branchStats.move.count)} из{" "}
-                {compactNumber(branchStats.total)} партий в предыдущей позиции
-              </span>
-            </>
-          ) : (
-            <>
-              <strong>
-                {path.length
-                  ? branchStats?.path === path.join(" ")
-                    ? "Нет данных"
-                    : "Уточняем частоту…"
-                  : "Сделайте первый ход"}
-              </strong>
-              <span>В выбранной группе рейтинга и контроля</span>
-            </>
-          )}
-          <small>
-            Это частота ответа в позиции, не всей последовательности.
-          </small>
-        </div>
-      </section>
+        <span className="badge">{rep.lines.length} подготовленных веток</span>
+      </div>
+      <div className="mobile-board-links"><button className="primary" onClick={showBoard}>К доске ↓</button></div>
+        {resources}
+      </>}
+      {!training && <CoverageMap rep={rep} current={path} explorer={explorer} loading={explorerLoading} error={explorerError}
+        onSelect={setPath} onTrain={(moves: string[]) => {
+          const branch = continuationLine<any>(rep.lines, moves, lineId);
+          if (!branch && !insideOpening(openingMapRoot(rep.id, rep.lines), moves)) return;
+          navigate("training", { id: selected, lineId: branch?.id, startPath: moves, explorerPractice: !branch });
+        }} ratings={rs} speeds={ss} setRatings={setRs} setSpeeds={setSs} />}
+      {!training && <StudyMap rep={rep} selectedLine={lineId}
+        onStudy={(id: string) => { setLineId(id); setPath([]); setMessage(""); }}
+        onTrain={(id: string) => navigate("training", { id: selected, lineId: id })} />}
+      {!training && branchStatus}
       <div className="chess-layout" id="repertoire-board">
         <section>
           <div className="board-top">
@@ -777,23 +771,27 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               Начать заново ↺
             </button>
           </div>
-          {training && <div className="board-hint-actions manual-exploration">
-            {running ? <button onClick={() => explore()}>Пауза · ходить вручную</button> : <button className="primary" disabled={rep.id !== selected || at(path).isGameOver()} onClick={resumeComputer}>Включить компьютер отсюда →</button>}
-            {exploring && <span className="subtle">Ручной разбор · вы ходите за обе стороны</span>}
-            {freeContinuation && running && <span className="subtle">Продолжение разбора · без оценки запоминания</span>}
-          </div>}
           <div className="board-hint-actions">
+            {training && !running && (exploring || path.length > 0) && <>
+              <button className="primary" disabled={rep.id !== selected || at(path).isGameOver()} onClick={resumeComputer}>Включить компьютер</button>
+              <button disabled={!path.length} onClick={saveLine}>Сохранить ветку</button>
+            </>}
             <button disabled={busy || !hintMove || at(path).turn() !== rep.color}
               onClick={() => { setHint(true); if (running) { setAssisted(true); setHadHelp(true); } }}>
               Подсветить фигуру
             </button>
             {hint && <span className="subtle">Найдите ход выделенной фигурой.</span>}
           </div>
+          {message && (
+            <p role="status" className="notice">
+              {message}
+            </p>
+          )}
           <details className="panel board-opening-map" open={mapOpen}
             onToggle={(e) => { setMapOpen(e.currentTarget.open); if (e.currentTarget.open && running) { setAssisted(true); setHadHelp(true); } }}>
             <summary>Карта дебюта</summary>
             {running && <p className="subtle">Просмотр продолжений учитывается как подсказка. Ходы делайте на доске.</p>}
-            <VariationMap rep={rep} current={path} onSelect={setPath} explorer={explorer} readOnly={running} />
+            {mapOpen && <VariationMap rep={rep} current={path} onSelect={setPath} explorer={explorer} readOnly={running} />}
           </details>
           {priorities.filter((p) => p.id === selected).length > 0 && (
             <p className="notice">
@@ -803,11 +801,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 .map((p) => `${p.mistakes} позиций в ${p.games} партиях`)
                 .join("; ")}
               . Режим повторения отдаёт этим веткам приоритет.
-            </p>
-          )}
-          {message && (
-            <p role="status" className="notice">
-              {message}
             </p>
           )}
           <section className="panel">
@@ -828,7 +821,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </p>
           </section>
         </section>
+        <div className="trainer-column">
         <section className="panel trainer-sidebar">
+          {training && branchStatus}
           <div className="trainer-tabs" role="tablist" aria-label="Помощь в тренировке">
             {[["moves", "Ходы"], ["people", "Как играют люди"], ["coach", "Совет тренера дебюта"]].map(([id, title]) => <button key={id} id={`trainer-tab-${id}`} role="tab" aria-selected={sideTab === id} aria-controls={`trainer-panel-${id}`} onClick={() => {
               setSideTab(id);
@@ -1019,6 +1014,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           </div>
           </div>
         </section>
+        {training && resources}
+        </div>
       </div>
       {rep.lines.length < rep.totalLines && (
         <button
@@ -1044,19 +1041,15 @@ function VariationMap({ rep, current, onSelect, explorer, readOnly = false }: an
   const chess = at(current);
   const key = positionKey(chess.fen());
   const options = rep.edges.filter((e: any) => e.position === key);
-  const history = at(current).history();
+  const history = chess.history();
   const matching = rep.lines.filter((l: any) =>
     l.moves.slice(0, current.length).join(" ") === current.join(" "),
   );
   const currentStats = explorer?.fen === chess.fen() ? explorer.data : null;
   return (
     <div className="compact-map">
-      <div className="compact-map-nav">
+      {current.length > 0 && <div className="compact-map-path" aria-label="Последние ходы">
         <button disabled={readOnly || !current.length} onClick={() => onSelect([])}>К началу</button>
-        <button disabled={readOnly || !current.length} onClick={() => onSelect(current.slice(0, -1))}>← Назад</button>
-        <span className="subtle">{current.length ? `После ${Math.ceil(current.length / 2)}${current.length % 2 ? "." : "…"} ${history.at(-1)}` : "Начальная позиция"}</span>
-      </div>
-      <div className="compact-map-path" aria-label="Последние ходы">
         {current.length > 6 && <span className="subtle">…</span>}
         {history.slice(-6).map((san: string, i: number) => {
           const ply = Math.max(0, history.length - 6) + i;
@@ -1065,8 +1058,7 @@ function VariationMap({ rep, current, onSelect, explorer, readOnly = false }: an
             <span>{Math.floor(ply / 2) + 1}{ply % 2 ? "…" : "."}</span> {san}
           </button>;
         })}
-      </div>
-      <div className="compact-map-caption"><strong>Куда пойдём дальше?</strong><span className="subtle">Продолжений: {options.length}</span></div>
+      </div>}
       <div className="compact-map-options">
         {options.map((edge: any) => {
           const next = at([...current, edge.uci]);
@@ -1079,7 +1071,7 @@ function VariationMap({ rep, current, onSelect, explorer, readOnly = false }: an
             return playUci(c, e.uci).san;
           });
           return <button disabled={readOnly} className="compact-map-option" key={edge.uci} onClick={() => onSelect([...current, edge.uci])}>
-            <span className="compact-map-option-top"><strong>{san}</strong><span>{frequency ? `${(frequency.frequency * 100).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}% играют так` : "В репертуаре"}<span aria-hidden="true"> →</span></span></span>
+            <span className="compact-map-option-top"><strong>{san}</strong><span>{frequency ? `${(frequency.frequency * 100).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%` : ""}<span aria-hidden="true"> →</span></span></span>
             <span className="compact-map-name">{lines[0]?.name || "Продолжение из этой позиции"}</span>
             <span className="subtle">{replies.length ? `Далее: ${replies.slice(0, 4).join(" · ")}${replies.length > 4 ? " …" : ""}` : "Конец подготовленной ветки"}</span>
             <span className="compact-map-progress"><i className={state(progress)} />{labels[state(progress)]}</span>

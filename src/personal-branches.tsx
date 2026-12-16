@@ -6,22 +6,108 @@ export function PersonalBranches({ id, name, onTrain }: any) {
   const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
-    setData(null); setError("");
-    api(`/repertoires/${id}/personal`, { depth }).then((r) => { if (!cancelled) setData(r); }).catch((e) => { if (!cancelled) setError(e.message); });
-    return () => { cancelled = true; };
+    setData(null);
+    setError("");
+    api(`/repertoires/${id}/personal`, { depth })
+      .then((r) => {
+        if (!cancelled) setData(r);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [id, depth]);
-  return <details className="panel personal-branches" open={!window.matchMedia("(max-width: 850px)").matches}>
-    <summary>Частые варианты из моих партий · {name}</summary>
-    <div className="panel-heading"><p className="subtle">Частота среди ваших партий, дошедших до позиции выбранного дебюта. Это встречаемость, а не качество ходов.</p>
-      <label>Глубина развилки<select value={depth} onChange={(e) => setDepth(Number(e.target.value))}><option value={3}>3 полухода</option><option value={5}>5 полуходов</option><option value={7}>7 полуходов</option></select></label></div>
-    {error ? <p role="alert">{error}</p> : !data ? <p role="status">Собираем ваши варианты…</p> : <>
-      <p>{data.total} партий в исходной позиции дебюта</p>
-      <div className="personal-branch-list">{data.branches.slice(0, 20).map((b: any) => <article className="variation-search-hit" key={b.path.join(" ")}>
-        <div className="panel-heading"><strong>{b.games} партий · {(100 * b.frequency).toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%</strong><button onClick={() => onTrain(b)}>Тренировать вариант →</button></div>
-        <p className="variation-search-sequence">{b.sans.map((san: string, i: number) => <span key={i}>{i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ""}{san} </span>)}</p>
-      </article>)}</div>
-      {!data.branches.length && <p className="subtle">Пока нет партий с такой последовательностью и глубиной.</p>}
-      <small className="subtle">Показаны {Math.min(20, data.branches.length)} самых частых веток. Более короткие партии входят в общее число, но не образуют ветку выбранной длины. В тренировке ответы берутся из вашей истории; если их нет — из Stockfish.</small>
-    </>}
-  </details>;
+  const first = data?.branches[0];
+  const prefix = first ? first.sans.length - depth : 0;
+  const moves = (sans: string[], offset = 0) =>
+    sans
+      .map((san, i) => {
+        const ply = i + offset;
+        return (
+          (ply % 2 === 0
+            ? Math.floor(ply / 2) + 1 + ". "
+            : i === 0
+              ? Math.floor(ply / 2) + 1 + "… "
+              : "") + san
+        );
+      })
+      .join(" ");
+  return (
+    <details
+      className="panel personal-branches"
+      open={!window.matchMedia("(max-width: 850px)").matches}
+    >
+      <summary title={name}>Частые варианты из моих партий</summary>
+      <div className="personal-head">
+        <span className="subtle">
+          {name}
+          {data && " · партий: " + data.total}
+        </span>
+        <select
+          aria-label="Глубина развилки"
+          value={depth}
+          onChange={(e) => setDepth(Number(e.target.value))}
+        >
+          <option value={3}>3 полухода</option>
+          <option value={5}>5 полуходов</option>
+          <option value={7}>7 полуходов</option>
+        </select>
+      </div>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !data ? (
+        <p role="status">Собираем варианты…</p>
+      ) : first ? (
+        <>
+          {prefix > 0 && (
+            <div className="personal-root">
+              {moves(first.sans.slice(0, prefix))}
+            </div>
+          )}
+          <div className="personal-branch-list">
+            {data.branches.slice(0, 20).map((b: any) => {
+              const sequence = moves(b.sans.slice(prefix), prefix);
+              const percent =
+                (100 * b.frequency).toLocaleString("ru-RU", {
+                  maximumFractionDigits: 1,
+                }) + "%";
+              return (
+                <div className="personal-line" key={b.path.join(" ")}>
+                  <strong>{sequence}</strong>
+                  <span title={"Партий: " + b.games + " из " + data.total}>
+                    {percent} <small>({b.games})</small>
+                  </span>
+                  <button
+                    className="line-play"
+                    title="Тренировать вариант"
+                    aria-label={"Тренировать вариант " + sequence}
+                    onClick={() => onTrain(b)}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      aria-hidden="true"
+                    >
+                      <path
+                        fill="currentColor"
+                        d="M3 2.8Q3 1 4.6 1.9L14 7.1Q15.5 8 14 8.9L4.6 14.1Q3 15 3 13.2Z"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <small className="subtle">
+            Доля среди ваших партий в этой позиции. В скобках — число партий.
+          </small>
+        </>
+      ) : (
+        <p className="subtle">Нет партий на этой глубине.</p>
+      )}
+    </details>
+  );
 }

@@ -2425,3 +2425,69 @@ html {
   .layout main .thresholds { flex-wrap:wrap; }
   .thresholds label { flex:1 1 80px; }
 }
+
+/* Keep the board in the first viewport, even during background sync. */
+.practice-page { display:flex; flex-direction:column; }
+.practice-page > header { height:52px; margin-bottom:12px; }
+.practice-page > .sync-status { order:1; }
+.practice-page > footer { order:2; }
+.practice-toolbar { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.practice-toolbar > select { flex:1; min-width:0; margin:0; height:44px; font-weight:650; }
+.practice-toolbar > button { height:44px; padding:0 16px; }
+.practice-toolbar .practice-gear { width:44px; flex:none; padding:0; font-size:24px; }
+dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh; color:inherit; }
+.practice-settings::backdrop { background:#0009; }
+.practice-settings .form-row { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:14px 0; }
+.practice-settings .row { justify-content:space-between; }
+.practice-settings .panel-heading { margin:0; }
+.practice-settings .panel-heading button { padding:4px 12px; font-size:21px; }
+.trainer-column { min-width:0; }
+.practice-page .trainer-sidebar { padding:16px; margin-bottom:12px; }
+.practice-page .branch-status { position:static; margin:0 0 12px; min-height:0; padding:0 0 14px; border:0; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; background:none; gap:12px; }
+.practice-page .branch-status > div { min-width:0; overflow-wrap:anywhere; }
+.practice-page .board-top { align-items:center; height:40px; margin:0 0 6px; padding-left:124px; gap:4px; }
+.practice-page .board-shell .sound-toggle { position:absolute; top:-46px; left:0; height:40px; padding:0 7px; }
+.practice-page .board-controls { margin:10px 0; }
+.practice-page .board-hint-actions { gap:6px; margin:8px 0; }
+.practice-page .board-hint-actions button { padding:9px 12px; }
+@media(min-width:851px) {
+  .practice-page .chess-layout { grid-template-columns:minmax(320px,min(53%,660px, max(340px, 100dvh - 238px))) minmax(0,1fr); gap:20px; }
+  .practice-page .trainer-tab-body { height:clamp(360px,100dvh - 360px,650px); }
+}
+.panel:is(.personal-branches,.board-opening-map) { padding:12px 14px; margin-bottom:12px; }
+.panel:is(.personal-branches,.board-opening-map) > summary { font-size:16px; line-height:1.45; margin:0; }
+.board-opening-map .compact-map-path { margin:8px 0; gap:4px; min-height:0; }
+.board-opening-map .compact-map-path button { padding:5px 7px; font-size:12px; }
+.board-opening-map .compact-map-options { margin-top:8px; gap:5px; }
+.board-opening-map .compact-map-option { padding:9px 11px; display:grid; grid-template-columns:minmax(0,1fr) auto; border-radius:7px; gap:4px 8px; }
+.board-opening-map .compact-map-option-top, .board-opening-map .compact-map-option > .subtle { grid-column:1/-1; }
+.board-opening-map .compact-map-option-top strong { font-size:17px; }
+.board-opening-map .compact-map-option > .subtle { margin:0; }
+.board-opening-map .compact-map-name { font-size:13px; }
+.board-opening-map .compact-map-progress { grid-area:2/2; }
+.personal-head,.personal-line { display:flex; align-items:center; justify-content:space-between; gap:10px; font-variant-numeric:tabular-nums; }
+.personal-head { margin:8px 0; }
+.personal-head select { width:auto; margin:0; padding:6px; font-size:12px; }
+.personal-root { font-weight:600; padding:8px 10px; border-radius:6px; background:#8882; font-size:13px; }
+.personal-branch-list { margin:5px 0; max-height:270px; }
+.personal-line { padding:4px 3px; font-size:13px; }
+.personal-line + .personal-line { border-top:1px solid var(--line); }
+.personal-line strong { flex:1; line-height:1.55; }
+.personal-line small { color:var(--muted); }
+.personal-line .line-play { padding:0; display:grid; place-items:center; width:34px; height:34px; flex:none; color:#fff; background:#587d36; border:none; border-radius:50%; }
+.personal-line .line-play:hover { background:#719b46; }
+@media(max-width:850px) {
+  .practice-toolbar > button { padding:0 9px; }
+  .practice-toolbar > select { padding:0 6px; }
+  .practice-page .board-top { font-size:11px; }
+  .practice-page .chess-layout { display:flex; flex-direction:column; gap:10px; }
+  .practice-page .chess-layout > section:first-child, .practice-page .trainer-column { display:contents; }
+  .practice-page .chess-layout > section:first-child > *, .practice-page .trainer-sidebar { width:100%; margin-block:0; }
+  .practice-page .chess-layout .trainer-sidebar { order:1; }
+  .practice-page .chess-layout .board-opening-map { order:2; }
+  .practice-page .trainer-column > :is(.personal-branches,.variation-search) { width:100%; order:3; margin:0; }
+  .practice-page .chess-layout > section:first-child > :is(section,.notice:not([role])) { order:4; }
+  .practice-page .trainer-tab-body { max-height:48dvh; overflow:auto; }
+  .practice-page .board-shell .sound-toggle { top:-52px; }
+  .personal-line .line-play { width:44px; }
+}

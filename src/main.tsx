@@ -253,7 +253,7 @@ function App() {
           </button>
         </div>
       </aside>
-      <main>
+      <main className={tab === "training" ? "practice-page" : undefined}>
         <header>
           <div>
             <span className="breadcrumb">
