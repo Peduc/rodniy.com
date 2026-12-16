@@ -1,3 +1,4 @@
+import { queueImport, recentArchives } from "./sync.ts";
 import { Chess } from "chess.js";
 import {
   all,
@@ -35,7 +36,7 @@ export async function processJob(job: any) {
       `https://api.chess.com/pub/player/${owner}/games/archives`,
       3600000,
     );
-    const urls = [...archive.data.archives].sort();
+    const urls = recentArchives([...archive.data.archives].sort(), job.payload.since);
     run("UPDATE jobs SET total=? WHERE id=?", urls.length, job.id);
     const cp = {
       index: 0,
@@ -191,7 +192,12 @@ export async function processJob(job: any) {
 }
 async function main() {
   console.log("Chess worker ready; concurrency=1");
+  let nextCheck = 0;
   while (!stop) {
+    if (Date.now() >= nextCheck) {
+      nextCheck = Date.now() + 60000;
+      queueImport();
+    }
     recoverJobs();
     const job = claimJob();
     if (!job) {
@@ -213,7 +219,7 @@ async function main() {
       );
     } catch (e) {
       const cancelled = String(e).includes("CANCELLED");
-      const retry = !cancelled && job.attempts < 2;
+      const retry = !cancelled && !job.payload.since && job.attempts < 2;
       run(
         "UPDATE jobs SET status=?,error=?,available=? WHERE id=?",
         cancelled ? "cancelled" : retry ? "queued" : "failed",

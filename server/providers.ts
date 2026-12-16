@@ -1,4 +1,4 @@
-import { one, run } from "./db.ts";
+import { one, run, setting, setSetting } from "./db.ts";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let chain = Promise.resolve();
 let last = 0;
@@ -11,6 +11,12 @@ export async function cachedFetch(
   if (old && old.expires > Date.now())
     return { data: JSON.parse(old.body), fetched: old.fetched, cached: true };
   const request = async () => {
+    // A matching request ahead of us may have filled the cache.
+    const fresh = one("SELECT * FROM provider_cache WHERE key=? AND expires>?", url, Date.now());
+    if (fresh) return { data: JSON.parse(fresh.body), fetched: fresh.fetched, cached: true };
+    const cooldown = "cooldown:" + new URL(url).hostname;
+    if (setting(cooldown, 0) > Date.now())
+      throw new Error("Сервис ограничил частоту запросов. Повторите позже.");
     await sleep(Math.max(0, last + 1100 - Date.now()));
     let response: Response | undefined;
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -27,12 +33,13 @@ export async function cachedFetch(
         signal: AbortSignal.timeout(30000),
       });
       if (response.status !== 429 && response.status < 500) break;
-      await sleep(
-        Math.max(
-          response.status === 429 ? 60000 : 2000 * 2 ** attempt,
-          Number(response.headers.get("retry-after") || 0) * 1000,
-        ),
-      );
+      const retry = response.headers.get("retry-after") || "";
+      const delay = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+      if (response.status === 429 || delay > 0) {
+        setSetting(cooldown, Date.now() + Math.max(60000, delay || 0));
+        break;
+      }
+      if (attempt < 3) await sleep(2000 * 2 ** attempt);
     }
     if (!response) throw new Error("Нет ответа от поставщика данных.");
     if (response.status === 304 && old) {

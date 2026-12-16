@@ -2330,3 +2330,98 @@ html {
 @keyframes rush-arrow { from {opacity:0} to {opacity:1} }
 @media(max-width:850px) { .rush-layout { grid-template-columns:1fr; }.rush-title {align-items:start}.rush-card{min-height:0}.rush-score strong{font-size:2rem}.rush-score span{font-size:.75rem}.rush-variants{grid-template-columns:1fr} }
 @media(prefers-reduced-motion:reduce) { .rush-enter,.board-correction {animation:none} }
+
+.mobile-nav, .mobile-board-links, .filter-toggle { display: none; }
+.auto-sync { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+.auto-sync input { width:20px; height:20px; flex:none; accent-color:var(--green); margin:0; }
+
+@media (max-width: 850px) {
+  :root { --mobile-bg:#fffefa; --mobile-active:#e5efd7; --mobile-ink:#36592a; }
+  :root[data-theme="dark"] { --mobile-bg:#242320; --mobile-active:#394331; --mobile-ink:#c5e899; }
+  html { scroll-padding-bottom:calc(82px + env(safe-area-inset-bottom)); }
+  .layout { padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(82px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+  .layout > aside { display:none; }
+  main { padding:0 14px; }
+  header { height:54px; margin-bottom:14px; }
+  header .breadcrumb { font-size:13px; font-weight:600; }
+  header .header-date { display:none; }
+  .layout .mobile-nav {
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px;
+    position:fixed; z-index:30; bottom:0; left:0; right:0; background:var(--mobile-bg);
+    border-top:1px solid var(--line); box-shadow:0 -3px 18px #0001;
+    padding:6px max(5px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));
+  }
+  .layout .mobile-nav button {
+    display:flex; flex-direction:column; gap:4px; align-items:center; justify-content:center;
+    background:none; border:0; color:var(--muted); font-size:11px; font-weight:600;
+    padding:6px 0; border-radius:12px; min-height:52px;
+  }
+  .layout :is(.mobile-nav,.mobile-menu) button[aria-current] { color:var(--mobile-ink); background:var(--mobile-active); }
+  .mobile-menu { width:min(100%,500px); max-width:none; padding:0; margin:auto auto 0;
+    border:0; border-radius:20px 20px 0 0; background:var(--mobile-bg); color:inherit; }
+  .mobile-menu::backdrop { background:#0009; }
+  .mobile-menu > div { padding:16px 18px calc(14px + env(safe-area-inset-bottom)); }
+  .mobile-menu .panel-heading { margin:0 0 8px; font-size:20px; }
+  .mobile-menu .panel-heading button { width:44px; padding:0; font-size:22px; }
+  .layout .mobile-menu > div > button { width:100%; padding:14px; display:flex; align-items:center; gap:14px; font-size:16px; border:0; background:none; }
+  .mobile-menu button span { width:22px; font-size:20px; }
+  .layout .mobile-menu > div > button:last-child { color:var(--muted); margin-top:8px; border-top:1px solid var(--line); font-size:14px; }
+  body:has(.mobile-menu[open]) { overflow:hidden; }
+  main :is(.panel,.chess-layout,.two-col,.rush-layout,.metrics,.form-row,.filters) > * { min-width:0; }
+  .sync-status { padding:6px 12px; margin-bottom:16px; }
+  .sync-heading button { min-height:40px; flex:none; }
+  .sync-heading strong { font-size:12px; }
+  .sync-status:not(.busy) .sync-stages { display:none; }
+  .sync-stages { gap:10px; margin:4px 0 8px; }
+  .branch-status { position:static; min-height:0; padding:12px; gap:12px; }
+  .mobile-board-links { display:flex; gap:10px; margin-bottom:16px; }
+  .mobile-board-links .primary { flex:1; }
+  .filter-toggle { display:block; margin:12px 0; }
+  .filters:not(.expanded) { display:none; }
+  .filters.expanded { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .filters label { font-size:12px; }
+  .layout main :is(input:not([type="checkbox"],[type="radio"]),select,textarea), .login-form input {
+    font-size:16px; max-width:100%; min-width:0; min-height:44px; width:100%;
+  }
+  .layout main button:not(.square,.move,.map-node), .login-form button { min-height:44px; }
+  .layout .board-controls { flex-wrap:wrap; gap:6px; }
+  .board-controls button { padding:9px 11px; }
+  .rush-title,.rush-score,.panel-heading,.opening-heading,footer { flex-wrap:wrap; gap:8px; }
+  footer { height:auto; padding:16px 0; }
+  .rush-layout .rush-card { padding:16px; }
+  .chess-layout,.two-col { grid-template-columns:minmax(0,1fr); }
+  .board-shell { margin-inline:auto; }
+  .page-title { margin-bottom:16px; }
+  .panel { padding:16px; overflow-wrap:anywhere; }
+  .panel h2, .opening-heading h2 { font-size:22px; }
+  .page-title p,.hero p,.subtle,.login-art p { font-size:13px; }
+  .metric p { font-size:11px; }
+  .trainer-tab-body { height:auto; overflow:visible; }
+  .trainer-tabs button { min-width:0; padding:9px 3px; }
+  .training-controls .row { flex-wrap:wrap; }
+  .training-controls .row button { flex:1 1 auto; }
+  .repertoire-tabs { display:flex; overflow-x:auto; scroll-snap-type:x proximity; }
+  .repertoire-tabs button { flex:0 0 164px; scroll-snap-align:start; }
+  .game-table table,.game-table tbody { display:block; min-width:0; width:100%; }
+  .game-table thead { display:none; }
+  .game-table tbody tr { display:grid; grid-template-columns:1fr auto 44px; align-items:center; gap:5px 8px; padding:14px 0; border-bottom:1px solid var(--line); }
+  .game-table td { padding:0; font-size:12px; border:none; white-space:normal; overflow-wrap:anywhere; }
+  .game-table td:first-child { font-size:15px; }
+  .game-table td:nth-child(3) { grid-area:1/2; text-align:right; font-weight:bold; }
+  .game-table td:nth-child(4) { grid-area:2/2; text-align:right; }
+  .game-table td:nth-child(5) { grid-area:3/1/4/4; color:var(--muted); }
+  .game-table td:nth-child(6) { grid-area:4/1/5/4; display:flex; align-items:center; gap:8px; }
+  .game-table td:nth-child(7) { grid-area:1/3/3/4; }
+  .game-table td button { width:44px; padding:0; }
+}
+@media(max-width:420px) {
+  header .breadcrumb { font-size:0; }
+  header .breadcrumb::before { content:"♞ Rodniy / Chess"; color:var(--mobile-ink); font-size:16px; }
+  header .breadcrumb span { display:none; }
+  .login-art,.login-form { padding:20px; }
+  .login-art h1 { font-size:28px; margin-top:20px; }
+  .login-form h2 { font-size:26px; }
+  .metrics .metric { padding:12px; }
+  .layout main .thresholds { flex-wrap:wrap; }
+  .thresholds label { flex:1 1 80px; }
+}

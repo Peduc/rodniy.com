@@ -1,3 +1,4 @@
+import { queueImport, syncPlan } from "./sync.ts";
 import { rushCatalog } from "./rush-catalog.ts";
 import { diverseReviewQueue } from "../shared/review-queue.ts";
 import { personalBranches } from "../shared/personal-branches.ts";
@@ -161,6 +162,7 @@ api.get("/settings", (req, res) =>
     analysis: setting("analysis", defaults),
     owner: setting("owner", ""),
     lichessConfigured: !!process.env.LICHESS_TOKEN,
+    sync: syncPlan(),
     lastSync: setting("lastSync", null),
     worker: one("SELECT MAX(heartbeat) AS last FROM jobs")?.last,
   }),
@@ -173,12 +175,11 @@ api.put("/settings", (req, res) => {
 });
 api.post("/import", (req, res) => {
   const owner = username(z.string().parse(req.body.owner));
-  const active = one(
-    "SELECT id FROM jobs WHERE kind='import' AND status IN ('queued','running')",
-  );
-  if (active) return res.json(active);
-  setSetting("owner", owner);
-  res.status(202).json({ id: enqueue("import", { owner }) });
+  res.status(202).json({ id: queueImport(owner) });
+});
+api.put("/auto-sync", (req, res) => {
+  setSetting("autoSync", z.boolean().parse(req.body.enabled));
+  res.json(syncPlan());
 });
 api.post("/import/pgn", (req, res) => {
   const input = z
@@ -679,6 +680,9 @@ api.get("/export", (req, res) => {
   });
 });
 app.use("/chess/api", api);
+for (const icon of ["favicon.ico", "apple-touch-icon.png"]) {
+  app.get("/" + icon, (_req, res) => res.sendFile(resolve("dist/chess", icon)));
+}
 app.get("/", (req, res) => res.redirect(302, "/chess/"));
 app.get("/chess", (req, res) => res.redirect(302, "/chess/"));
 app.use("/chess", express.static(resolve("dist/chess")));

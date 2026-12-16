@@ -52,7 +52,7 @@ export function Games({ filters, setFilters, navigate, fail }: any) {
           </Empty>
         ) : (
           <>
-            <div className="table-wrap">
+            <div className="table-wrap game-table">
               <table>
                 <thead>
                   <tr>

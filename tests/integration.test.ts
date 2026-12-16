@@ -301,3 +301,12 @@ test("rush counts real positions and persists idempotent learning results", asyn
   assert.ok(updated.positions.find((x:any)=>x.fen===p.fen).weight>p.weight);
   assert.equal((await request("/rush/attempt",{...body,id:randomUUID(),variant:"missing"})).status,400);
 });
+
+test("favicon and iPhone icon work at root without a session", async () => {
+  for (const [file,type] of [["favicon.ico","image/"],["apple-touch-icon.png","image/png"],["chess/favicon-32.png","image/png"]]) {
+    const r = await fetch(new URL("/" + file,base));
+    assert.equal(r.status,200);
+    assert.ok(r.headers.get("content-type")?.startsWith(type));
+    assert.ok((await r.arrayBuffer()).byteLength > 100);
+  }
+});

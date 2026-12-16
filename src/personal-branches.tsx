@@ -10,7 +10,7 @@ export function PersonalBranches({ id, name, onTrain }: any) {
     api(`/repertoires/${id}/personal`, { depth }).then((r) => { if (!cancelled) setData(r); }).catch((e) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [id, depth]);
-  return <details className="panel personal-branches" open>
+  return <details className="panel personal-branches" open={!window.matchMedia("(max-width: 850px)").matches}>
     <summary>Частые варианты из моих партий · {name}</summary>
     <div className="panel-heading"><p className="subtle">Частота среди ваших партий, дошедших до позиции выбранного дебюта. Это встречаемость, а не качество ходов.</p>
       <label>Глубина развилки<select value={depth} onChange={(e) => setDepth(Number(e.target.value))}><option value={3}>3 полухода</option><option value={5}>5 полуходов</option><option value={7}>7 полуходов</option></select></label></div>

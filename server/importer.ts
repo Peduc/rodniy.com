@@ -10,6 +10,10 @@ export function importGame(
 ) {
   if (raw.rules && raw.rules !== "chess")
     return { excluded: "unsupported-variant" };
+  // Recurring monthly checks should not replay every known PGN.
+  const known = raw.url && createHash("sha256").update(raw.url).digest("hex");
+  if (known && one("SELECT 1 FROM games WHERE id=?", known))
+    return { id: known as string, duplicate: true };
   const { headers: h, moves } = replay(pgn);
   if (h.Variant && !["Standard", "Chess"].includes(h.Variant))
     return { excluded: "unsupported-variant" };
@@ -25,7 +29,7 @@ export function importGame(
         : null;
   if (!color) return { excluded: "different-owner" };
   const url = raw.url || (/^https?:\/\//.test(h.Link || "") ? h.Link : null);
-  const id = createHash("sha256")
+  const id: string = known || createHash("sha256")
     .update(
       url ||
         JSON.stringify([
@@ -38,7 +42,7 @@ export function importGame(
         ]),
     )
     .digest("hex");
-  if (one("SELECT id FROM games WHERE id=?", id))
+  if (!known && one("SELECT id FROM games WHERE id=?", id))
     return { id, duplicate: true };
   const d = raw.end_time
     ? new Date(raw.end_time * 1000).toISOString()

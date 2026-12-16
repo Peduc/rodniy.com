@@ -71,6 +71,14 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   useEffect(() => {
     if (running && sideTab === "coach") { setAssisted(true); setHadHelp(true); }
   }, [running, sideTab, path]);
+  function showBoard() {
+    document.getElementById("repertoire-board")?.scrollIntoView({block:"start"});
+  }
+  useEffect(() => {
+    if (!running || !window.matchMedia("(max-width: 850px)").matches) return;
+    const frame = requestAnimationFrame(showBoard);
+    return () => cancelAnimationFrame(frame);
+  }, [running]);
   const scopedPractice = !!(training && target?.id === selected && target?.explorerPractice && rep && target?.startPath && insideOpening(openingMapRoot(rep.id, rep.lines), target.startPath));
   const personalPractice = scopedPractice && !!target?.personalPractice;
   const entryPath: string[] = training && target?.id === selected && target?.startPath && rep && (scopedPractice || continuationLine(rep.lines, target.startPath, target.lineId)) ? target.startPath : [];
@@ -573,6 +581,12 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           <h2>{rep.name}</h2>
         </div>
         <span className="badge">{rep.lines.length} подготовленных веток</span>
+      </div>
+      <div className="mobile-board-links">
+        {training && !running ?
+          <button className="primary" onClick={start} disabled={busy || !line || rep.id !== selected}>Начать тренировку</button> :
+          <button className="primary" onClick={showBoard}>К доске ↓</button>}
+        {training && <button onClick={() => document.querySelector(".training-controls")?.scrollIntoView()}>Режим</button>}
       </div>
       <PersonalBranches key={`personal-${selected}`} id={selected} name={rep.name} onTrain={(branch: any) => navigate("training", { id: selected, startPath: branch.path, explorerPractice: true, personalPractice: true })} />
       <VariationSearch key={selected} id={selected} name={rep.name} onOpen={(result: any) => {

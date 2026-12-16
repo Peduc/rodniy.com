@@ -1,3 +1,4 @@
+import { MobileNav } from "./MobileNav";
 import { OpeningRush } from "./rush";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -56,9 +57,30 @@ function App() {
     [busy, setBusy] = useState(false);
   const fail = (e: any) => setError(e.message || String(e));
   function navigate(t: string, data?: any) {
+    if (t !== tab || data || target)
+      history.pushState({ section: t, data }, "");
+    window.scrollTo(0, 0);
     setTab(t);
     setTarget(data || null);
     setError("");
+  }
+  useEffect(() => {
+    function back() {
+      const state = history.state;
+      setTab(state?.section || "overview");
+      setTarget(state?.data || null);
+      setError("");
+    }
+    back();
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+  async function logout() {
+    try {
+      await api("/logout");
+      setSession({ authenticated: false, configured: true });
+      setPassword("");
+    } catch (e) { fail(e); }
   }
   const refresh = async () => {
     const [s, j, progress] = await Promise.all([
@@ -76,9 +98,18 @@ function App() {
   useEffect(() => {
     if (!session?.authenticated) return;
     refresh().catch(fail);
-    const id = setInterval(() => refresh().catch(fail), 5000);
-    return () => clearInterval(id);
   }, [session?.authenticated]);
+  const working = sync?.active > 0 || ["queued", "running"].includes(sync?.import?.status);
+  useEffect(() => {
+    if (!session?.authenticated) return;
+    const poll = () => { if (!document.hidden) refresh().catch(fail); };
+    const id = setInterval(poll, working ? 5000 : 60000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [session?.authenticated, working]);
   if (!session)
     return (
       <div className="app-loading" role="status">
@@ -186,10 +217,7 @@ function App() {
           <p>{settings?.owner || "Аккаунт ещё не подключён"}</p>
           <button
             className="text-button"
-            onClick={async () => {
-              await api("/logout");
-              setSession({ authenticated: false, configured: true });
-            }}
+            onClick={logout}
           >
             Выйти ↗
           </button>
@@ -216,7 +244,7 @@ function App() {
           </div>
         )}
         {sync && (sync.import || sync.games.total > 0) && (
-          <section className="sync-status" aria-label="Синхронизация партий">
+          <section className={working || sync.import?.status === "failed" ? "sync-status busy" : "sync-status"} aria-label="Синхронизация партий">
             <div className="sync-heading">
               <strong>
                 {sync.import?.status === "running" ||
@@ -226,7 +254,7 @@ function App() {
                     ? "Анализируем ваши партии"
                     : sync.import?.status === "failed"
                       ? "Не удалось загрузить архив"
-                      : "Обработка партий"}
+                      : `Партий: ${sync.games.total} · Разобрано: ${sync.games.done}`}
               </strong>
               <button onClick={() => navigate("settings")}>Подробнее →</button>
             </div>
@@ -336,6 +364,7 @@ function App() {
           <a href="/chess/pieces/cburnett/credits.html" target="_blank" rel="noreferrer">Фигуры: Cburnett · CC BY-SA 3.0</a>
         </footer>
       </main>
+      <MobileNav tab={tab} tabs={tabs} navigate={navigate} logout={logout} />
     </div>
   );
 }
@@ -347,8 +376,14 @@ export function Filters({
   setValue: (x: any) => void;
 }) {
   const update = (key: string, v: string) => setValue({ ...value, [key]: v });
+  const [expanded, setExpanded] = useState(false);
+  const count = Object.values(value).filter(Boolean).length;
   return (
-    <div className="filters">
+    <>
+    <button className="filter-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      Фильтры{count ? " · " + count : ""} {expanded ? "−" : "+"}
+    </button>
+    <div className={expanded ? "filters expanded" : "filters"}>
       <label>
         С даты
         <input
@@ -428,6 +463,7 @@ export function Filters({
         Сбросить
       </button>
     </div>
+    </>
   );
 }
 export function PageTitle({
@@ -748,8 +784,19 @@ function Settings({ value, jobs, refresh, fail }: any) {
           >
             Синхронизировать партии
           </button>
+          <label className="auto-sync">
+            <input type="checkbox" checked={value.sync.enabled}
+              onChange={e => {
+                const enabled = e.target.checked;
+                act(() => api("/auto-sync", { enabled }, "PUT"), enabled ? "Автозагрузка включена." : "Автозагрузка выключена.");
+              }} />
+            Проверять новые партии каждые 6 часов
+          </label>
           <p className="subtle">
-            Последняя синхронизация: {date(value.lastSync)}
+            {value.lastSync && <>Последняя загрузка · {new Date(value.lastSync).toLocaleString("ru-RU", {dateStyle:"short", timeStyle:"short"})}<br /></>}
+            {value.sync.enabled && (value.sync.next ?
+              (value.sync.next <= Date.now() ? "Проверка при освобождении очереди" : "Следующая проверка · " + new Date(value.sync.next).toLocaleString("ru-RU", {dateStyle:"short", timeStyle:"short"}))
+              : "Для запуска нажмите «Синхронизировать партии».")}
           </p>
           <hr />
           <h3>Или загрузите PGN</h3>
