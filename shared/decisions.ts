@@ -116,6 +116,6 @@ export function branchOverview(rows: Played[], roots: string[][], color: string)
     const errors=group.reduce((sum,d)=>sum+d.errors,0);
     const best=group.reduce((sum,d)=>sum+d.best,0);
     group.sort((a,b)=>b.errors-a.errors || b.games-a.games || a.path.length-b.path.length);
-    return {games:start.games, sans:start.sans, analyzed, errors, best, positions:group.slice(0,4)};
+    return {path:start.path, wins:start.wins, finished:start.finished, games:start.games, sans:start.sans, analyzed, errors, best, positions:group.slice(0,4)};
   }).sort((a,b)=>b.games-a.games);
 }

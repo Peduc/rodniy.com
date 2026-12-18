@@ -340,6 +340,8 @@ api.get("/repertoires/:id", (req, res) => {
     ).map((l) => ({ ...l, moves: JSON.parse(l.moves) })),
     edges: all("SELECT * FROM repertoire_edges WHERE repertoire_id=?", r.id),
     training: all("SELECT * FROM training WHERE repertoire_id=?", r.id),
+    recalled: all(`SELECT DISTINCT line_id,position,played FROM training_events
+      WHERE repertoire_id=? AND line_id LIKE 'course-v2-%' AND correct=1 AND assisted=0`,r.id),
     positionNotes: all(
       "SELECT * FROM position_notes WHERE repertoire_id=?",
       r.id,
@@ -349,7 +351,7 @@ api.get("/repertoires/:id", (req, res) => {
 api.get("/repertoires/:id/decisions", async (req, res) => {
   const rep = one("SELECT id,color FROM repertoires WHERE id=?", req.params.id);
   if (!rep) return res.status(404).json({ error: "Дебют не найден." });
-  return sendReport(res, await report("decisions", {id:rep.id,color:rep.color,practice:req.query.practice==="1",overview:req.query.overview==="1"}));
+  return sendReport(res, await report("decisions", {id:rep.id,color:rep.color,practice:req.query.practice==="1",overview:req.query.overview==="1",format:2}));
 });
 api.post("/repertoires/:id/personal", async (req, res) => {
   const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);

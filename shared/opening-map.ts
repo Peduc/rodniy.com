@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { openingReferences } from "./openings";
-import { uci } from "./chess";
+import { positionKey, playUci, uci } from "./chess";
 const sequences = openingReferences.map((r) => {
   const c = new Chess();
   c.loadPgn(r.pgn);
@@ -34,4 +34,20 @@ export function preparedStart(id: string, moves: string[], color: string) {
     0,
     Math.max(0, Math.min(root?.length ?? lastOwn, lastOwn)),
   );
+}
+
+export function lessonProgress(id:string, color:string, lesson:{id:string;moves:string[]},
+  recalled:{line_id:string;position:string;played:string}[]) {
+  const start=preparedStart(id,lesson.moves,color).length;
+  const seen=new Set(recalled.filter(r=>r.line_id===lesson.id).map(r=>r.position+" "+r.played));
+  const board=new Chess();
+  let done=0, total=0;
+  for(const [i,move] of lesson.moves.entries()){
+    if(i>=start && board.turn()===color){
+      total++;
+      if(seen.has(positionKey(board.fen())+" "+move)) done++;
+    }
+    playUci(board,move);
+  }
+  return {done,total,percent:total?Math.round(100*done/total):0};
 }

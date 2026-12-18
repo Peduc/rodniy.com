@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { branchOverview, openingDecisions } from "../shared/decisions.ts";
-import { openingRoots, preparedStart } from "../shared/opening-map.ts";
+import { lessonProgress, openingRoots, preparedStart } from "../shared/opening-map.ts";
 import { repertoires } from "../shared/repertoires.ts";
 import { Chess } from "chess.js";
-import { uci } from "../shared/chess.ts";
+import { positionKey, uci } from "../shared/chess.ts";
 
 test("prepared openings start in the selected line and leave the user a move", () => {
   for (const rep of repertoires) {
@@ -123,11 +123,22 @@ test("win rates use the player's color, include draws and exclude unfinished gam
 test("branch overview counts games once, excludes missing analysis and stops at four replies",()=>{
   const rows=["e5","e5","c5"].flatMap((reply,i)=>
     ["e4",reply,"Nf3","Nc6","d4","d6","c3","Nf6","Bd3","h6","a3"].map((san,j)=>({
-      game_id:String(i),color:j%2?"b":"w",san,uci:san,
+      game_id:String(i),result:i?"0-1":"1-0",color:j%2?"b":"w",san,uci:san,
       best:i===2?undefined:"d4",suggestion:"d4",severity:j===6||j===10?"inaccuracy":undefined
     })));
   const [main,other]=branchOverview(rows,[["e4"]],"w");
   assert.deepEqual([main.games,main.analyzed,main.errors],[2,8,2]);
+  assert.deepEqual([main.path,main.wins,main.finished],[["e4","e5"],1,2]);
   assert.equal(main.positions[0].path.length,6);
   assert.deepEqual([other.games,other.analyzed,other.errors],[1,0,0]);
+});
+
+test("lesson progress requires the actual move on the selected line, excluding setup and opponent replies",()=>{
+  const moves=[...openingRoots("ponziani")[0],"g8f6","d2d4","f6e4","d4d5"];
+  const board=new Chess();
+  for(const m of moves.slice(0,6))board.move(m);
+  const entry={line_id:"a",position:positionKey(board.fen()),played:"d2d4"};
+  const score=(id:string)=>lessonProgress("ponziani","w",{id,moves},[entry,entry,{...entry,line_id:"b",played:"d2d3"}]);
+  assert.deepEqual(score("a"),{done:1,total:2,percent:50});
+  assert.equal(score("b").done,0);
 });

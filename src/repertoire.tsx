@@ -4,10 +4,10 @@ import { Decisions } from "./decisions";
 import { PersonalBranches, PlayButton } from "./personal-branches";
 import { VariationSearch } from "./variation-search";
 import { reviewGuide } from "../shared/review-guide";
-import { preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
+import { lessonProgress, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
 import { openingCoverage } from "../shared/coverage";
 import { repertoireReply, continuationLine } from "../shared/training-choice";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Board, GradeKey, MoveSteps, MoveStrip } from "./Board";
 import { api, date } from "./api";
@@ -141,7 +141,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     setTheoryStart(offset);
     setLineId(branch.id);
     setPath(branch.moves.slice(0,offset));
-    setSideTab("moves");
+    setSideTab("theory");
+    document.querySelector(".trainer-tab-body")?.scrollTo(0,0);
     setPendingReply(null);
     setHint(false);
     setHadHelp(false);
@@ -352,7 +353,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }, [fen, rs, ss, training]);
   useEffect(() => {
     let cancelled = false;
-    if (!training || !path.length) {
+    if (!training || theory || !path.length) {
       setBranchStats(null);
       return;
     }
@@ -381,7 +382,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [path.join(" "), rs, ss, training]);
+  }, [path.join(" "), rs, ss, training,theory]);
   async function finish(text: string, nextPath = path, help = hadHelp) {
     setRunning(false);
     setMessage(text);
@@ -675,6 +676,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       });
       if (moveSession !== session.current) return;
       const grade: Grade = r.assessment.grade;
+      if (followLine && m===branchMove && !previous && !assisted && r.correct) {
+        setRep((old:any)=>({...old,recalled:[...old.recalled,{line_id:lineId,position:key,played:m}]}));
+      }
       if (!previous) setResults([...results,grade]);
       const suggestion = followLine ? playUci(new Chess(fen),branchMove).san : r.assessment.best;
       const label = r.correct ? (previous ? "Исправлено · без очка" : gradeLabel[grade])
@@ -728,6 +732,13 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       fail(e);
     }
   }
+  const mastery=useMemo(()=>{
+    const result=new Map<string,ReturnType<typeof lessonProgress>>();
+    for(const l of rep?.lines??[]) if(l.id.startsWith("course-v2-"))
+      result.set(l.id,lessonProgress(rep.id,rep.color,l,rep.recalled??[]));
+    return result;
+  },[rep]);
+  const activeProgress=mastery.get(lineId);
   if (!rep)
     return (
       <div className="repertoire-loading" aria-busy="true">
@@ -786,7 +797,11 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               : "Разбор ветки"}
           </span>
         </div>
-        <div className="branch-frequency">
+        {theory && activeProgress ? <div className="lesson-progress">
+          <small>Без подсказок</small>
+          <strong>{activeProgress.percent}%</strong>
+          <progress aria-label="Отработано без подсказок" value={activeProgress.done} max={activeProgress.total||1}/>
+        </div> : <div className="branch-frequency">
           <small>Последний ход · Lichess</small>
           {branchStats?.path === path.join(" ") && branchStats.move ? (
             <>
@@ -815,7 +830,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </>
           )}
 
-        </div>
+        </div>}
       </section>
   );
   return (
@@ -1061,15 +1076,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           <div className="trainer-tabs" role="tablist" aria-label="Помощь в тренировке">
             {[["moves", "Ходы"], ["theory","Теория"], ["people", "Lichess"], ["coach", "Тренер"]].map(([id, title]) => <button key={id} id={`trainer-tab-${id}`} role="tab" aria-selected={sideTab === id} aria-controls={`trainer-panel-${id}`} onClick={() => {
               setSideTab(id);
-              if ((id === "coach" || id === "theory") && running) { setAssisted(true); setHadHelp(true); }
+              if ((id === "coach" || (id === "theory" && !theory)) && running) { setAssisted(true); setHadHelp(true); }
             }}>{title}</button>)}
           </div>
           <div className="trainer-tab-body">
           <div role="tabpanel" id="trainer-panel-theory" aria-labelledby="trainer-tab-theory" hidden={sideTab !== "theory"}>
-            <p className="subtle">Повторяйте линию за {rep.color==="w" ? "белых" : "чёрных"}. Засчитываются ход линии и лучший ход Stockfish.</p>
-            {lessons.map((lesson:any)=><div className="theory-choice" key={lesson.id}>
+            <p className="subtle">Прогресс показывает, какую долю своих ходов в линии вы хотя бы раз вспомнили с первой попытки без подсказки.</p>
+            {[...lessons].sort((a,b)=>Number(b.id===lineId)-Number(a.id===lineId)).map((lesson:any)=><div className="theory-choice" aria-current={theory && lesson.id===lineId} key={lesson.id}>
               <div><strong>{lesson.name.replace(/^Разбор: /,"")}</strong>
-                <p>{lesson.notes.split("На что обратить внимание:")[0].replace(/^Идея: /,"")}</p>
+                <span className="lesson-rate">{mastery.get(lesson.id)?.percent}%</span>
+                {(!theory || lesson.id===lineId) && <p>{lesson.notes.split("На что обратить внимание:")[0].replace(/^Идея: /,"")}</p>}
               </div>
               <button className="line-play" aria-label={"Тренировать "+lesson.name} disabled={busy} onClick={()=>playTheory(lesson)}>▷</button>
             </div>)}
