@@ -8,7 +8,7 @@ import { openingCoverage } from "../shared/coverage";
 import { repertoireReply, continuationLine } from "../shared/training-choice";
 import { useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { Board, MoveStrip } from "./Board";
+import { Board, MoveSteps, MoveStrip } from "./Board";
 import { api, date } from "./api";
 import { PageTitle } from "./main";
 import { positionKey, playUci } from "../shared/chess";
@@ -840,7 +840,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       {training && <div className="chess-layout" id="repertoire-board">
         <section>
           <div className="board-top">
-            <strong className="training-score" title="Верные ходы с первой попытки">✓ {results.filter(Boolean).length}/{length}</strong>
+            <MoveSteps limit={length} results={results} />
             {feedback ? <span role="status" className={"stockfish-feedback"+(feedback.bad?" bad":"")}>Stockfish · {feedback.text}</span> : <>
             <span>
               {finding ? "Ищем развилки…" : training

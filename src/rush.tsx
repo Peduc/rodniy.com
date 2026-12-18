@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { Board } from "./Board";
+import { Board, MoveSteps } from "./Board";
 import { Piece } from "./Piece";
 import { api } from "./api";
 import { playUci, positionKey } from "../shared/chess";
@@ -415,14 +415,10 @@ export function OpeningRush() {
                 {new Chess(fen).moveNumber()}
               </span>
               <span>Верно {done - misses.filter(i => i < done).length}/{roundLimit.current}</span>
-              <span
-                className="rush-steps"
-                aria-label={`Пройдено ${done} из ${roundLimit.current} ходов`}
-              >
-                {Array.from({ length: roundLimit.current }, (_, i) => (
-                  <i key={i} className={misses.includes(i) ? "missed" : i < done ? "filled" : ""} />
-                ))}
-              </span>
+              <MoveSteps
+                limit={roundLimit.current}
+                results={Array.from({ length: done + Number(phase === "wrong") }, (_, i) => !misses.includes(i))}
+              />
             </div>
             <Board
               key={serial}

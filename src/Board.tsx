@@ -11,6 +11,18 @@ const names: Record<string, string> = {
   n: "конь",
   p: "пешка",
 };
+export function MoveSteps({ limit, results }: { limit: number; results: boolean[] }) {
+  const correct = results.filter(Boolean).length;
+  const label = `Верно с первой попытки — ${correct} из ${limit}. Ошибок — ${results.length - correct}.`;
+  return (
+    <span className="rush-steps" role="img" aria-label={label} title={label}>
+      {Array.from({ length: limit }, (_, i) => (
+        <i key={i} className={results[i] === undefined ? "" : results[i] ? "filled" : "missed"} />
+      ))}
+    </span>
+  );
+}
+
 export function Board({
   fen,
   orientation = "w",
