@@ -63,7 +63,7 @@ test("decisions separate engine matches, good alternatives, mistakes and missing
   assert.deepEqual([r.games, r.analyzed, r.best, r.errors], [4, 3, 1, 1]);
   assert.deepEqual(r.recommendations, [["d4", 3]]);
   assert.deepEqual(r.choices[0], {
-    san: "d4",
+    san: "d4", uci:"d2d4", wins:0, finished:0,
     games: 2,
     best: 1,
     analyzed: 1,
@@ -104,4 +104,18 @@ test("practice prioritizes repeated errors before limiting the list and ignores 
     [27, 6, 2],
   );
   assert.deepEqual(items[0].path, ["e2e4", "c7c5"]);
+});
+
+test("win rates use the player's color, include draws and exclude unfinished games",()=>{
+  for (const color of ["b","w"]) {
+    const rows=["0-1","0-1","1-0","1/2-1/2","*"].flatMap((result,i)=>[
+      {game_id:String(i),uci:"e2e4",san:"e4",color:"w",result},
+      {game_id:String(i),uci:"e7e5",san:"e5",color:"b",result},
+      {game_id:String(i),uci:"g1f3",san:"Nf3",color:"w",result},
+    ]);
+    const [position]=openingDecisions(rows,[["e2e4"]],color);
+    for (const stat of [position,position.choices[0]]) {
+      assert.deepEqual([stat.games,stat.finished,stat.wins],[5,4,color==="b"?2:1]);
+    }
+  }
 });

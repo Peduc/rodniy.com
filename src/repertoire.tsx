@@ -1,7 +1,7 @@
-import { gradeLabel, isBookMove, type Grade } from "../shared/move-grade";
+import { earnsPoint, gradeLabel, isBookMove, type Grade } from "../shared/move-grade";
 import type { openingDecisions } from "../shared/decisions";
 import { Decisions } from "./decisions";
-import { PersonalBranches } from "./personal-branches";
+import { PersonalBranches, PlayButton } from "./personal-branches";
 import { VariationSearch } from "./variation-search";
 import { reviewGuide } from "../shared/review-guide";
 import { preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
@@ -71,6 +71,7 @@ function SeriesLength({ value, onChange }: { value:number; onChange:(n:number)=>
 
 export function Repertoire({ training, target, fail, navigate }: any) {
   const settingsDialog = useRef<HTMLDialogElement>(null);
+  const keepTheory = useRef(false);
   const [theoryStart,setTheoryStart] = useState<number|null>(null);
   const theory = training && theoryStart !== null;
   const [fromStart, setFromStart] = useState(false);
@@ -117,9 +118,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   useEffect(() => {
     if (running && sideTab === "coach") { setAssisted(true); setHadHelp(true); }
   }, [running, sideTab, path]);
-  function showBoard() {
-    document.getElementById("repertoire-board")?.scrollIntoView({block:"start"});
-  }
+
   const explicitSelection = target?.id===selected && (target.startPath || target.lineId);
   const preferProblems=training && !theory && prioritizeErrors && !explicitSelection;
   const problem=preferProblems && problems[problemIndex];
@@ -152,7 +151,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     setBusy(inFlight.current);
     setRunning(true);
     setMessage("Воспроизведите ход из выбранного варианта.");
-    showBoard();
+    if ((document.querySelector(".practice-toolbar")?.getBoundingClientRect().top ?? 0)<0) window.scrollTo(0,0);
   }
   function chooseLine(id:string) {
     resetFeedback();
@@ -196,6 +195,11 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         setNotes(r.notes);
         const first = r.lines.find((l:any)=>l.id===target?.lineId) ||
           r.lines.find((l:any)=>l.id.startsWith("course-v2-")) || r.lines[0];
+        if (training && keepTheory.current && first) {
+          keepTheory.current=false;
+          playTheory(first,preparedStart(r.id,first.moves,r.color).length);
+          return;
+        }
         setLineId(first?.id || "");
         setPath(training && first && !fromStart ? preparedStart(r.id,first.moves,r.color) : []);
       })
@@ -236,7 +240,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     setProblems([]);
     setProblemIndex(0);
     setFinding(false);
-    if(!preferProblems || rep?.id!==selected) return;
+    if(!preferProblems || rep?.id!==selected || keepTheory.current) return;
     let active=true;
     setFinding(true);
     api("/repertoires/"+selected+"/decisions?practice=1").then(items=>{
@@ -745,6 +749,30 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const lessons = rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
     line.moves.length > path.length + Number(at(path).turn()!==rep.color) && path.every((m,i)=>m===line.moves[i]);
+  const currentMode = theory ? "theory" : preferProblems ? "errors" : scopedPractice ? personalPractice ? "personal" : source==="engine" ? "" : "lichess" : "";
+  function switchMode(next:string) {
+    if(next==="theory") {
+      if (!theory) playTheory(lessons.find((l:any)=>l.id===lineId) || lessons[0]);
+      setSideTab("theory");
+      return;
+    }
+    session.current++;
+    resetFeedback();
+    setTheoryStart(null);
+    setPendingReply(null);
+    setBusy(inFlight.current);
+    setRunning(false);
+    setExploring(false);
+    setFreeContinuation(false);
+    setSideTab("moves");
+    setPrioritizeErrors(true);
+    setReplySource(next==="errors"?"":next);
+    const root=openingMapRoot(selected,rep.lines);
+    setPath(root);
+    navigate("training", next==="errors" ? {id:selected} : {
+      id:selected,startPath:root,explorerPractice:true,personalPractice:next==="personal"
+    });
+  }
   const branchStatus = (
       <section className="branch-status" aria-label="Текущая ветка">
         <div>
@@ -792,9 +820,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   );
   return (
     <>
-      {training ? (
+      {training ? (<>
         <div className="practice-toolbar">
-          <select aria-label="Дебют" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>
+          <select aria-label="Дебют" disabled={busy} value={selected} onChange={e => {
+            const id=e.target.value;
+            keepTheory.current=theory;
+            setSelected(id);
+            if (currentMode==="personal" || currentMode==="lichess") {
+              navigate("training",{id,explorerPractice:true,personalPractice:currentMode==="personal",startPath:openingRoots(id)[0]});
+            } else if (target) navigate("training",{id});
+          }}>
             {list.map(r => <option key={r.id} value={r.id}>{r.name.replace(/^Дебют /,"")} · {r.color === "w" ? "белые" : "чёрные"}</option>)}
           </select>
           {running
@@ -887,18 +922,24 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </div>
           </dialog>
         </div>
-      ) : <>
+        <div className="practice-modes" role="group" aria-label="Режим тренировки">
+          {[["theory","Теория"],["lichess","Частые на Lichess"],["personal","Мои партии"],["errors","Ошибки"]].map(([id,name])=>
+            <button key={id} aria-pressed={currentMode===id} disabled={rep.id!==selected || (id==="theory" && !lessons.length)}
+              onClick={()=>switchMode(id)}>{name}</button>)}
+        </div>
+      </>) : <>
       <PageTitle title="Мой репертуар" eyebrow="ДЕБЮТЫ" />
       <div className="library-controls">
         <select aria-label="Дебют" value={selected} onChange={e=>setSelected(e.target.value)}>
           {list.map(r => <option key={r.id} value={r.id}>{r.name.replace(/^Дебют /,"")} · {r.color==="w"?"белые":"чёрные"}</option>)}
         </select>
-        <button className="primary" disabled={rep.id!==selected} onClick={()=>navigate("training",{id:selected})}>Тренировать →</button>
+        <button className="primary" aria-label="Тренировать дебют" disabled={rep.id!==selected} onClick={()=>navigate("training",{id:selected})}><span>Тренировать </span>▷</button>
       </div>
       <div className="library-sections" role="group" aria-label="Раздел репертуара">
         {["Развилки","Мои партии","Варианты","Lichess","Поиск"].map(name =>
           <button key={name} aria-pressed={section===name} onClick={()=>setSection(name)}>{name}</button>)}
       </div>
+      <div className="library-content">
       {rep.id!==selected ? <p>Загружаем дебют…</p> : section==="Развилки" ?
         <Decisions key={"decisions-"+selected} id={selected} onTrain={moves=>{
           const branch = continuationLine<any>(rep.lines,moves,lineId);
@@ -917,11 +958,13 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           const branch = rep.lines.find((l:any)=>l.id===id);
           navigate("training", { id:selected, lineId:id, startPath:preparedStart(selected,branch.moves,rep.color) });
         }} />}
-      </>}
+      </div></>}
       {training && <div className="chess-layout" id="repertoire-board">
         <section>
           <div className="board-top">
-            <MoveSteps limit={visibleLength} results={results} />
+            <div className="practice-progress"><MoveSteps limit={visibleLength} results={results} />
+              <b>{results.filter(earnsPoint).length}/{visibleLength}</b>
+            </div>
             {feedback ? <span role="status" className={"stockfish-feedback "+feedback.grade}>{feedback.text}</span> : <>
             <span>
               {finding ? "Ищем развилки…" : training
@@ -1040,7 +1083,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               </div>
               <button className="line-play" aria-label={"Тренировать "+lesson.name} disabled={busy} onClick={()=>playTheory(lesson)}>▷</button>
             </div>)}
-            {theory && <button onClick={()=>{setTheoryStart(null);setPrioritizeErrors(true);setRunning(false);setSideTab("moves");session.current++;setBusy(false);setPendingReply(null);resetFeedback();setPath([]);}}>К практике ошибок</button>}
+            {theory && <button onClick={()=>switchMode("errors")}>К практике ошибок</button>}
           </div>
           <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>
             {(scopedPractice || theory) && <MoveStrip moves={sans(path)} index={path.length} onSelect={() => {}} />}
@@ -1323,16 +1366,19 @@ function StudyMap({ rep, selectedLine, onStudy, onTrain }: any) {
         const due = progress.filter((r) => state(r) === "due").length;
         const practiced = progress.filter((r) => r?.attempts > 0).length;
         return <article className={"study-map-card" + (line.id === selectedLine ? " active" : "")} key={line.id}>
-          <div className="study-map-card-title"><span className="study-step">{index + 1}</span><strong>{line.name}</strong></div>
-          <p className="subtle">{Math.ceil(line.moves.length / 2)} ходов · {due ? `${due} позиций пора повторить` : practiced ? "Изучается" : "Ещё не изучено"}</p>
-          <progress max={positions.size || 1} value={mastered} aria-label={"Закреплено позиций: " + line.name} />
-          <small>Закреплено {mastered} из {positions.size} позиций · полных повторений: {line.attempts || 0}</small>
-          <div className="row"><button aria-pressed={line.id === selectedLine} onClick={() => onStudy(line.id)}>{line.id===selectedLine?"Скрыть ходы":"Ходы"}</button><button onClick={() => onTrain(line.id)}>Тренировать →</button></div>
-        {line.id===selectedLine && <p>{sans(line.moves).map((m,i)=>i%2?m:`${i/2+1}. ${m}`).join(" ")}</p>}
+          <div className="study-label"><button aria-expanded={line.id===selectedLine} onClick={() => onStudy(line.id)}>
+            {line.id===selectedLine?"⌄":"›"} {line.name.replace(/^Разбор: /,"")}</button>
+            <small>{Math.ceil(line.moves.length / 2)} ходов · {due ? "Повторить "+due : practiced ? "Изучается" : "Новая линия"}</small></div>
+          <div><small>Закреплено {mastered} из {positions.size}</small>
+            <progress max={positions.size || 1} value={mastered} aria-label={"Закреплено позиций: " + line.name} /></div>
+          <PlayButton label={"Тренировать "+line.name} onClick={()=>onTrain(line.id)}/>
+          {line.id===selectedLine && <div className="study-sequence">
+            {sans(line.moves).map((m,i,arr)=>i%2?null:<span key={i}><small>{i/2+1}.</small> {m} {arr[i+1]}</span>)}
+            <small>Полных повторений · {line.attempts || 0}</small></div>}
         </article>;
       })}
     </div>
-    <p className="subtle">Общие позиции учитываются в каждой ветке, где встречаются. Полное повторение ветки считается отдельно.</p>
+
   </section>;
 }
 
@@ -1372,7 +1418,7 @@ function CoverageMap({ rep, current: boardPath, onSelect: selectBoard, onTrain, 
       </select></label>
     </div>
     <div className="compact-map-nav"><button disabled={current.length === root.length} onClick={() => onSelect(root)}>К позиции дебюта</button><button disabled={current.length === root.length} onClick={() => onSelect(current.slice(0, -1))}>← Назад</button><strong>{history.length ? history.join(" · ") : "Начальная позиция"}</strong></div>
-    <p className="subtle">Карта начинается с позиции выбранного дебюта. Нажмите ход для раскрытия ветки, стрелку → — для практики этой ветки. Для неподготовленных веток ответы выбираются по Lichess без проверки ваших ходов. Зелёные ответы есть в репертуаре, оранжевые — ещё не подготовлены.</p>
+    <p className="subtle">Нажмите ход для просмотра продолжений или → для тренировки.</p>
     {coverage && coverage.total > 0 ? <>
       <div className="coverage-summary"><strong>{fmt(percent(coverage.covered))}% покрыто</strong><span>{compactNumber(coverage.total)} партий в позиции</span><span>{loading ? "Обновляем…" : explorer.cached ? "Из кеша Lichess" : "Lichess"}</span></div>
       <div className="coverage-bar" aria-label={`Покрыто ${fmt(percent(coverage.covered))}%, не подготовлено ${fmt(percent(coverage.missing))}%, неизвестно ${fmt(percent(coverage.unknown))}%`}>
@@ -1388,7 +1434,7 @@ function CoverageMap({ rep, current: boardPath, onSelect: selectBoard, onTrain, 
       })}</div>
       {data.moves.length > 6 && <button onClick={() => setShowAll(!showAll)}>{showAll ? "Только основные продолжения" : `Ещё ${data.moves.length - 6} редких ответов этого дебюта`}</button>}
     </> : <p className="notice">{error || (loading || !data ? "Загружаем развилку Lichess…" : "В этой выборке нет партий для позиции.")}</p>}
-    <small className="subtle">Покрытие — доля ответов в этой позиции, а не всей дебютной линии. Наличие хода в репертуаре не означает, что он уже выучен.</small>
+
   </section>;
 }
 

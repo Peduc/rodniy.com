@@ -8,13 +8,18 @@ type Played = {
   best?: string;
   suggestion?: string;
   severity?: string;
+  result?: string;
 };
 
 function counter() {
-  return { games: 0, analyzed: 0, best: 0, errors: 0 };
+  return { games: 0, wins: 0, finished: 0, analyzed: 0, best: 0, errors: 0 };
 }
 function count(tally: ReturnType<typeof counter>, row: Played) {
   tally.games++;
+  if (row.result === "1-0" || row.result === "0-1" || row.result === "1/2-1/2") {
+    tally.finished++;
+    if (row.result === (row.color === "w" ? "1-0" : "0-1")) tally.wins++;
+  }
   if (!row.best || !row.suggestion || row.best === "(none)") return;
   tally.analyzed++;
   if (row.uci === row.best) tally.best++;
@@ -26,7 +31,7 @@ function position(path: string[], sans: string[]) {
     ...counter(),
     path: [...path],
     sans: [...sans],
-    choices: new Map<string, ReturnType<typeof counter>>(),
+    choices: new Map<string, ReturnType<typeof counter> & {uci:string}>(),
     recommendations: new Map<string, number>(),
   };
 }
@@ -55,7 +60,7 @@ export function openingDecisions(
       const key = path.join(" ");
       const item = positions.get(key) ?? position(path, sans);
       positions.set(key, item);
-      const choice = item.choices.get(row.san) ?? counter();
+      const choice = item.choices.get(row.san) ?? {...counter(),uci:row.uci};
       item.choices.set(row.san, choice);
       count(item, row);
       count(choice, row);

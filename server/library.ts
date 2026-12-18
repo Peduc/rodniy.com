@@ -151,7 +151,7 @@ export function decisions({
   const roots = openingRoots(id);
   if (!roots.length) return [];
   const rows = all(
-    `SELECT m.game_id,m.color,m.uci,m.san,
+    `SELECT m.game_id,m.color,m.uci,m.san,g.result,
       json_extract(a.result,'$.best.bestmove') AS best,
       json_extract(a.result,'$.recommendation') AS suggestion,
       json_extract(a.result,'$.severity') AS severity

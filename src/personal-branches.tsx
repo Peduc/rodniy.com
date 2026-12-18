@@ -73,8 +73,9 @@ export function PersonalBranches({ id, name, onTrain }: any) {
               return (
                 <div className="personal-line" key={b.path.join(" ")}>
                   <strong>{sequence}</strong>
+                  <progress value={b.frequency} max={1} aria-label={percent}/>
                   <span title={"Партий: " + b.games + " из " + data.total}>
-                    {percent} <small>({b.games})</small>
+                    {percent} <small>· {b.games} игр</small>
                   </span>
                   <PlayButton
                     label={"Тренировать вариант " + sequence}
@@ -84,9 +85,7 @@ export function PersonalBranches({ id, name, onTrain }: any) {
               );
             })}
           </div>
-          <small className="subtle">
-            Доля среди ваших партий в этой позиции. В скобках — число партий.
-          </small>
+
         </>
       ) : (
         <p className="subtle">Нет партий на этой глубине.</p>
