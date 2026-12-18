@@ -103,9 +103,11 @@ if (!setting("seeded", false))
     setSetting("seeded", true);
   });
 // Add new lessons once without replacing user lines, preferences or training history.
-if (!setting("curriculum-v2", false))
+if (!setting("curriculum-v3", false))
   transaction(() => {
+    const installed = setting("curriculum-v2", false) ? 18 : 0;
     curriculum.forEach((lesson, index) => {
+      if (index < installed) return;
       const c = new Chess();
       const moves: string[] = [];
       for (const san of lesson.san.split(" ")) {
@@ -129,6 +131,7 @@ if (!setting("curriculum-v2", false))
       );
     });
     setSetting("curriculum-v2", true);
+    setSetting("curriculum-v3", true);
   });
 export function enqueue(kind: string, payload: any) {
   const id = randomUUID();

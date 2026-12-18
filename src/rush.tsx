@@ -1,6 +1,7 @@
+import { earnsPoint, gradeLabel, isBookMove, type Grade } from "../shared/move-grade";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { Board, MoveSteps } from "./Board";
+import { Board, GradeKey, MoveSteps } from "./Board";
 import { Piece } from "./Piece";
 import { api } from "./api";
 import { playUci, positionKey } from "../shared/chess";
@@ -36,7 +37,7 @@ export function OpeningRush() {
     [saveError, setSaveError] = useState("");
   const [message, setMessage] = useState(""),
     [correction, setCorrection] = useState<string>();
-  const [misses, setMisses] = useState<number[]>([]);
+  const [results,setResults] = useState<Grade[]>([]);
   const [total, setTotal] = useState(0);
   const [done, setDone] = useState(0),
     [limit, setLimit] = useState(3),
@@ -44,7 +45,7 @@ export function OpeningRush() {
   const [filter, setFilter] = useState(""),
     [hint, setHint] = useState(false);
   const settings = useRef<HTMLDialogElement>(null);
-  const [glow, setGlow] = useState<{ id: number; bad: boolean }>();
+  const [glow, setGlow] = useState<{ id: number; grade: Grade }>();
   const [serial, setSerial] = useState(0),
     [loading, setLoading] = useState(true);
   const generation = useRef(0),
@@ -119,7 +120,7 @@ export function OpeningRush() {
     roundLimit.current = depth;
     steps.current = 0;
     setDone(0);
-    setMisses([]);
+    setResults([]);
     assisted.current = false;
     recorded.current = false;
     setHint(false);
@@ -181,17 +182,28 @@ export function OpeningRush() {
     setError("");
     const token = generation.current;
     const retrying = phase === "wrong";
-    if (!retrying) setTotal(n => n + 1);
-    setGlow((prev) => ({
-      id: (prev?.id || 0) + 1,
-      bad: uci !== best.current.bestmove,
-    }));
-    if (uci !== best.current.bestmove) {
+    let grade:Grade;
+    try {
+      grade = isBookMove(fen,uci) ? "book" : uci === best.current.bestmove ? "best" :
+        (await api("/assess",{fen,played:uci,interactive:true})).grade;
+    } catch {
+      if (token===generation.current) {
+        lock.current=false;
+        setMessage("Не удалось проверить ход. Попробуйте ещё раз.");
+      }
+      return;
+    }
+    if (token!==generation.current) return;
+    if (!retrying) {
+      setTotal(n => n + 1);
+      setResults([...results,grade]);
+    }
+    setGlow(prev => ({id:(prev?.id || 0)+1, grade}));
+    if (!earnsPoint(grade)) {
       const san = playUci(new Chess(fen), best.current.bestmove).san;
       setCorrection(best.current.bestmove);
-      if (!retrying) setMisses([...misses, steps.current]);
       lock.current = false;
-      setMessage(`Ошибка засчитана. Попробуйте ещё раз — ${san}.`);
+      setMessage(`${gradeLabel[grade]}. Не засчитано. Попробуйте ${san}.`);
       setPhase("wrong");
       record(false);
       return;
@@ -206,12 +218,12 @@ export function OpeningRush() {
     if (!retrying) setScore((n) => n + 1);
     if (steps.current >= roundLimit.current || c.isGameOver()) {
       setPhase("complete");
-      setMessage(misses.length ? "Позиция пройдена с ошибками." : "Все ходы верны!");
+      setMessage(results.some(g=>!earnsPoint(g)) ? "Позиция пройдена с ошибками." : "Все ходы верны!");
       record(true);
       return;
     }
     setPhase("reply");
-    setMessage(retrying ? "Исправлено. Ответ соперника…" : "Верно! Ответ соперника…");
+    setMessage(retrying ? "Исправлено. Ответ соперника…" : gradeLabel[grade]+" · ответ соперника…");
     try {
       await new Promise((r) => setTimeout(r, 280));
       const reply = await coach(c.fen(), () => token === generation.current);
@@ -391,6 +403,7 @@ export function OpeningRush() {
           <small className="subtle">
             Глубина изменится со следующей позиции.
           </small>
+          <GradeKey />
           <button className="primary" type="submit">
             Применить
           </button>
@@ -414,10 +427,10 @@ export function OpeningRush() {
                 {card.group.color === "w" ? "За белых" : "За чёрных"} · ход{" "}
                 {new Chess(fen).moveNumber()}
               </span>
-              <span>Верно {done - misses.filter(i => i < done).length}/{roundLimit.current}</span>
+              <span>Верно {results.filter(earnsPoint).length}/{roundLimit.current}</span>
               <MoveSteps
                 limit={roundLimit.current}
-                results={Array.from({ length: done + Number(phase === "wrong") }, (_, i) => !misses.includes(i))}
+                results={results}
               />
             </div>
             <Board
@@ -429,7 +442,7 @@ export function OpeningRush() {
               disabled={phase !== "playing" && phase !== "wrong"}
               hintFrom={hint ? best.current?.bestmove.slice(0, 2) : undefined}
               correction={correction}
-              whiteMistake feedback={glow}
+              feedback={glow}
             />
           </div>
           <div className="rush-side">
@@ -449,7 +462,7 @@ export function OpeningRush() {
             >
               <div className="rush-card-actions">
                 <div
-                  className={`rush-feedback ${phase === "wrong" ? "wrong" : phase === "complete" || phase === "reply" ? "correct" : ""}`}
+                  className={`rush-feedback ${phase === "wrong" ? glow?.grade==="ok" ? "" : "wrong" : phase === "complete" || phase === "reply" ? "correct" : ""}`}
                   role="status"
                 >
                   {message}

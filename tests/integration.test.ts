@@ -82,11 +82,13 @@ test("private API, authenticated PGN import, real Stockfish worker, review, expo
   };
   const miss = await request("/training", attempt);
   assert.equal(miss.data.correct, false);
+  assert.equal(miss.data.assessment.grade,"error");
   await request("/training", attempt);
   const correction = await request("/training", {
     ...attempt, played: miss.data.assessment.bestUci, assisted: true,
   });
   assert.equal(correction.status, 200);
+  assert.equal(correction.data.assessment.grade,"best");
   const stats = one("SELECT * FROM training WHERE repertoire_id=? AND position=?",
     attempt.repertoireId, positionKey(attempt.fen));
   assert.deepEqual([stats.attempts, stats.mistakes, stats.unaided], [1, 1, 0]);
@@ -156,6 +158,10 @@ test("opening editor, alternatives, transpositions, durable training and PGN exp
     ).attempts,
     1,
   );
+  const theory = { ...train, practice:"theory", lineId:"course-v2-0", id:randomUUID() };
+  assert.equal((await request("/training", {...theory, played:"f2f3"})).data.correct, false);
+  assert.equal((await request("/training", theory)).data.assessment.grade, "book");
+  assert.equal(one("SELECT correct FROM training_events WHERE id=?", theory.id).correct, 0);
   const wrong = await request("/training", {
     ...train,
     id: randomUUID(),
@@ -241,7 +247,9 @@ after(async () => {
 test("position coach returns a legal engine recommendation without changing games", async () => {
   await request("/login", { password: process.env.OWNER_PASSWORD });
   const before = one("SELECT count(*) AS n FROM games").n;
-  const fen = new Chess().fen();
+  const probe = new Chess();
+  probe.move("b4");
+  const fen = probe.fen();
   const search = Engine.prototype.search;
   let interrupted = false;
   Engine.prototype.search = function (...args) {

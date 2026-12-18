@@ -90,3 +90,14 @@ export async function hintSquare(fen: string) {
 export async function coachSearch(fen: string) {
   return cachedCoach(fen, 200000) ?? (await compare(fen, undefined, 200000)).best;
 }
+
+export async function gradeEngineMove(fen:string, played:string) {
+  const best = await coachSearch(fen);
+  const exact = best.bestmove === played;
+  const pair = exact ? null : await compare(fen,played,200000);
+  const severity = pair && loss(pair.best.score,pair.played.score,setting("analysis",defaults).thresholds).severity;
+  return {
+    grade: exact ? "best" as const : severity ? "error" as const : "ok" as const,
+    bestUci: best.bestmove, best: playUci(new Chess(fen),best.bestmove).san,
+  };
+}

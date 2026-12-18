@@ -1,4 +1,5 @@
-import { assessMove, coachSearch, hintSquare } from "./assess.ts";
+import { earnsPoint, isBookMove } from "../shared/move-grade.ts";
+import { assessMove, coachSearch, gradeEngineMove, hintSquare } from "./assess.ts";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
 import { DatabaseSync } from "node:sqlite";
@@ -489,6 +490,7 @@ api.post("/assess", async(req,res)=>{
   } catch {
     return res.status(400).json({error:"Проверьте позицию и ход."});
   }
+  if (req.body.interactive === true) return res.json(await gradeEngineMove(board.fen(),played));
   res.json(await assessMove(board.fen(),played));
 });
 api.post("/coach", async (req, res) => {
@@ -518,7 +520,7 @@ api.post("/training", async (req, res) => {
       repertoireId: z.string(),
       fen: z.string(),
       played: z.string(),
-      practice: z.enum(["engine","line"]).optional(),
+      practice: z.enum(["engine","line","theory"]).optional(),
       assisted: z.boolean(),
       lineId: z.string().optional(),
     })
@@ -539,10 +541,21 @@ api.post("/training", async (req, res) => {
     key,
     b.played,
   );
-  const assessment = b.practice ? await assessMove(fen, b.played) : undefined;
-  const correct = assessment
-    ? assessment.exact || (!assessment.severity && (inBook || b.practice === "engine"))
-    : inBook;
+  let expected: string | undefined;
+  if (b.practice === "theory") {
+    const line = one("SELECT moves FROM lines WHERE id=? AND repertoire_id=?", b.lineId || "", b.repertoireId);
+    const board = new Chess();
+    for (const move of line ? JSON.parse(line.moves) : []) {
+      if (board.fen() === fen) { expected = move; break; }
+      playUci(board, move);
+    }
+    if (!expected) throw new Error("Позиция не найдена в выбранной линии.");
+  }
+  const book = expected ? expected === b.played : isBookMove(fen,b.played,b.repertoireId);
+  const assessment = b.practice
+    ? book ? {grade:"book" as const} : await gradeEngineMove(fen,b.played)
+    : undefined;
+  const correct = assessment ? earnsPoint(assessment.grade) : inBook;
   const prior = one(
     "SELECT * FROM training WHERE repertoire_id=? AND position=?",
     b.repertoireId,
