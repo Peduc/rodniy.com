@@ -14,10 +14,11 @@ const percent = (n:number,d:number) => {
   const p=100*n/d;
   return p>0 && p<0.1 ? "<0,1%" : p.toLocaleString("ru-RU",{maximumFractionDigits:1})+"%";
 };
-function Metric({n,d,kind}:{n:number;d:number;kind:string}) {
-  return <div className={"stat-value "+kind}>
-    <b>{percent(n,d)}</b>
-    {d>0 && <><span><i style={{width:100*n/d+"%"}}/></span></>}
+function Labels({title}:{title:string}) {
+  return <div className="branch-grid branch-labels">
+    <span>{title}</span>
+    {["Частота","Победы"].map(label=><div key={label}>{label}<div className="branch-pair"><b>Вы</b><span>Lichess</span></div></div>)}
+    <span>Точность</span>
   </div>;
 }
 function sequence(item:Decision) {
@@ -27,7 +28,7 @@ function sequence(item:Decision) {
 function Comparison({item,onTrain}:{item:Decision;onTrain:(path:string[])=>void}) {
   const [global,setGlobal]=useState<Sample>();
   const [error,setError]=useState(false);
-  const [all,setAll]=useState(false);
+
   const [attempt,setAttempt]=useState(0);
   const board=new Chess();
   for(const m of item.path) playUci(board,m);
@@ -41,45 +42,22 @@ function Comparison({item,onTrain}:{item:Decision;onTrain:(path:string[])=>void}
   },[fen,attempt]);
   const pool=new Map(global?.moves.map(m=>[m.uci,m]));
   const rows=item.choices.map(local=>({local,other:pool.get(local.uci),san:local.san}));
-  const extras=(global?.moves||[]).filter(m=>!item.choices.some(c=>c.uci===m.uci)).sort((a,b)=>b.count-a.count);
-  const combined=[...rows,...extras.map(other=>({other,local:undefined,san:other.san}))];
-  const shown=all ? combined : combined.slice(0,Math.max(5,rows.length));
+  const shown=rows.slice(0,5);
   const recommendation=item.recommendations[0]?.[0];
   return <>
     <div className="compare-title"><h3>{sequence(item)}</h3>
       <PlayButton label={"Тренироваться после "+sequence(item)} onClick={()=>onTrain(item.path)}/>
     </div>
-    <div className="compare-summary">
-      <div><small>Ваши победы</small><strong>{percent(item.wins,item.finished)}</strong></div>
-      <div><small>Победы на Lichess</small><strong>{global ? percent(global[side],global.total) : "—"}</strong></div>
-      <div><small>Оптимальность</small><strong>{percent(item.best,item.analyzed)}</strong></div>
-      <div><small>Лучший ход</small><strong>{recommendation || "—"}</strong></div>
-    </div>
-    <p className="subtle">За {side==="white"?"белых":"чёрных"} · {global ? "Lichess · все рейтинги и контроли" : error ? "Lichess недоступен" : "Загружаем Lichess…"}
-      {error && <button onClick={()=>setAttempt(n=>n+1)}>Повторить</button>}</p>
-    <div className="compare-head"><span>Ход</span><span>Частота</span><span>Победы</span><span>Оптимальность</span></div>
-    {shown.map(({san,local,other})=><div key={san} className="compare-row">
-      <div className="compare-san"><strong>{san}</strong>
-        {local?.errors ? <small>Ошибки · {percent(local.errors,local.analyzed)}</small> : null}</div>
-      <div className="compare-pair"><small>Частота</small>
-        <Metric n={local?.games||0} d={item.games} kind="mine"/>
-        <Metric n={other?.count||0} d={other ? global!.total : 0} kind="world"/>
-      </div>
-      <div className="compare-pair"><small>Победы</small>
-        <Metric n={local?.wins||0} d={local?.finished||0} kind="mine"/>
-        <Metric n={other?.[side]||0} d={other?.count||0} kind="world"/>
-      </div>
-      <div className="compare-opt"><small>Оптимальность</small>
-        <Metric n={local?.best||0} d={local?.analyzed||0} kind="optimal"/>
-      </div>
+    <p>Stockfish рекомендует <b>{recommendation || "—"}</b></p>
+    <Labels title="Ваш ход"/>
+    {shown.map(({san,local,other})=><div key={san} className="branch-grid">
+      <strong>{san}</strong>
+      <div className="branch-pair"><b>{percent(local.games,item.games)}</b><span>{percent(other?.count??0,other?global!.total:0)}</span></div>
+      <div className="branch-pair"><b>{percent(local.wins,local.finished)}</b><span>{percent(other?.[side]??0,other?.count??0)}</span></div>
+      <b>{percent(local.best,local.analyzed)}</b>
     </div>)}
-    {(all || shown.length<combined.length) && <button onClick={()=>setAll(!all)}>{all?"Свернуть":"Все ходы · "+combined.length}</button>}
-    <details className="compare-info"><summary>Как читать показатели</summary>
-      <p>Частота показывает долю партий с этим ходом в выбранной позиции. Победы считаются после хода за ваш цвет. Ничьи входят в число завершённых партий.</p>
-      <p>Оптимальность показывает, как часто ваш ход совпал с первым выбором Stockfish в разобранных партиях. Вверху указан самый частый совет движка. Ошибки включают неточности.</p>
-      <p>Ваши партии отобраны по порядку ходов. Lichess объединяет партии, пришедшие к той же позиции. Прочерк означает, что данных нет.</p>
-      {item.recommendations.length>1 && <p>Выбор Stockfish · {item.recommendations.map(([m,n])=>m+" ("+percent(n,item.analyzed)+")").join(", ")}</p>}
-    </details>
+    <p className="subtle">Ваши самые частые ходы. Точность — доля совпадений с первым выбором Stockfish.</p>
+    {error && <button onClick={()=>setAttempt(n=>n+1)}>Повторить запрос Lichess</button>}
   </>;
 }
 
@@ -141,10 +119,10 @@ export function Decisions({id,onTrain}:{id:string;onTrain:(path:string[])=>void}
   return <section className="panel decisions">
     {error ? <p role="alert">{error}</p> : !items ? <p>Собираем позиции…</p> : !items.length ?
       <p>В ваших партиях пока нет ответов в этом дебюте.</p> : <div className="branch-overview">
-      <div className="branch-heading"><h3>Ключевые ветки</h3><div className="branch-pair"><b>Вы</b><span>Lichess</span></div></div>
-      <div className="branch-grid branch-labels"><span>Ветка</span><span>Частота</span><span>Победы</span><span>Точность</span></div>
+      <h3>Ключевые ветки</h3>
+      <Labels title="Ветка"/>
       {rows.map(({b,name,total,lowWins,lowAccuracy,frequency,victories},i)=>
-        <div className="branch-grid" key={i} data-weak={!!(lowWins||lowAccuracy)}>
+        <div className="branch-grid" key={i}>
           <button className="branch-name" onClick={()=>{select(i);setIndex(0)}}>{name} ›</button>
           <div className="branch-pair"><b>{percent(b.games,total)}</b><span>{frequency}</span></div>
           <div className="branch-pair"><b data-low={!!lowWins}>{percent(b.wins,b.finished)}</b><span>{victories}</span></div>
@@ -152,7 +130,7 @@ export function Decisions({id,onTrain}:{id:string;onTrain:(path:string[])=>void}
           <PlayButton label={"Тренировать "+name} onClick={()=>onTrain(b.positions[0].path)}/>
         </div>)}
       {weak && <p className="branch-priority"><b>{weak.name}</b> · {weak.lowWins?"победы реже, чем на Lichess":""}{weak.lowWins&&weak.lowAccuracy?", ":""}{weak.lowAccuracy?"точность ниже вашей средней по дебюту":""}</p>}
-      <p className="subtle">Точность — совпадение с первым выбором Stockfish за первые четыре ваших хода в ветке. Красным отмечено отставание от ориентира на 5 п. п. и больше при достаточной выборке.</p>
+      <p className="subtle">Точность — совпадение с первым выбором Stockfish за первые четыре ваших хода в ветке. Стрелка отмечает отставание на 5 п. п. от Lichess по победам или от вашей средней точности по дебюту (минимум 10 партий).</p>
       {Object.values(samples).includes(null)&&<button onClick={()=>{setSamples({});setRetry(retry+1)}}>Загрузить Lichess повторно</button>}
     </div>}
   </section>;

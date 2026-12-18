@@ -142,3 +142,28 @@ test("lesson progress requires the actual move on the selected line, excluding s
   assert.deepEqual(score("a"),{done:1,total:2,percent:50});
   assert.equal(score("b").done,0);
 });
+
+import { drawLesson } from "../shared/training-choice.ts";
+import { curriculum } from "../shared/curriculum.ts";
+
+test("theory rotation exhausts the opening before repeating and varies across cycles",()=>{
+  let recent:string[]=[];
+  const picks=[];
+  for(let i=0;i<6;i++){
+    const draw=drawLesson(["a","b","c"],recent,()=>i<3?0:.99);
+    picks.push(draw.id);
+    recent=draw.recent;
+  }
+  assert.deepEqual(picks,["a","b","c","b","c","a"]);
+});
+
+test("every challenge begins on the player's turn inside the opening",()=>{
+  for(const lesson of curriculum){
+    const c=new Chess();
+    const moves=lesson.san.split(" ").slice(0,lesson.challenge.ply).map(m=>uci(c.move(m)));
+    const rep=repertoires.find(r=>r.id===lesson.id)!;
+    assert.equal(c.turn(),rep.color,lesson.name);
+    assert.ok(openingRoots(lesson.id).some(root=>root.every((m,i)=>m===moves[i])));
+    assert.ok(c.move(lesson.san.split(" ")[lesson.challenge.ply]));
+  }
+});

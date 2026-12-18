@@ -20,3 +20,12 @@ export function continuationLine<T extends { id: string; moves: string[] }>(line
   const candidates = lines.filter((line) => line.moves.length > path.length && path.every((move, i) => line.moves[i] === move));
   return candidates.find((line) => line.id === preferredId) || candidates.sort((a, b) => b.moves.length - a.moves.length)[0];
 }
+
+// Draw without replacement, avoiding a repeat across two cycles.
+export function drawLesson(ids:string[], recent:string[], random=Math.random) {
+  const unused=ids.filter(id=>!recent.includes(id));
+  const history=unused.length ? recent : [];
+  const pool=unused.length ? unused : ids.filter(id=>id!==recent.at(-1));
+  const id=pool[Math.floor(random()*pool.length)] ?? ids[0];
+  return {id,recent:[...history,id]};
+}
