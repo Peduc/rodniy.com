@@ -812,6 +812,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const visibleLength = Math.max(Math.min(length,available),results.length);
   const lessons = rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
   const lessonInfo=theory && !freeContinuation ? courseEntry(lineId) : undefined;
+  const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && lessons.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
     line.moves.length > path.length + Number(at(path).turn()!==rep.color) && path.every((m,i)=>m===line.moves[i]);
   const currentMode = theory ? "theory" : preferProblems ? "errors" : scopedPractice ? personalPractice ? "personal" : source==="engine" ? "" : "lichess" : "";
@@ -1051,6 +1052,10 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               (running && at(path).turn() !== rep.color && (movement === "auto" || pendingReply?.path !== path.join(" ")))
             }
           />
+          {showNextLesson && <button className="primary next-lesson" disabled={busy}
+            onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
+            Следующая ветка →
+          </button>}
           <div className="board-controls">
             <button aria-label="В начало и перейти к ручному разбору" disabled={!path.length || busy} onClick={() => explore([])}>
               ⇤
@@ -1062,7 +1067,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             >
               ←
             </button>
-            {paused ? <button className="primary" onClick={returnToSeries}>К серии</button> : canContinue ? <button className="primary" onClick={()=>playTheory(line,path.length)}>Продолжить →</button> : problem && problems.length>1 ? <button className="primary" disabled={busy} aria-label="Следующая развилка" onClick={()=>openProblem(problems,(problemIndex+1)%problems.length)}>Дальше →</button> : <span>{path.length} полуходов</span>}
+            {paused ? <button className="primary" onClick={returnToSeries}>К серии</button> : canContinue ? <button className="primary" onClick={()=>playTheory(line,path.length)}>Играть дальше →</button> : problem && problems.length>1 ? <button className="primary" disabled={busy} aria-label="Следующая развилка" onClick={()=>openProblem(problems,(problemIndex+1)%problems.length)}>Дальше →</button> : <span>{path.length} полуходов</span>}
             <button
               onClick={() => {
                 session.current++;

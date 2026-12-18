@@ -42,7 +42,6 @@ export function openingDecisions(
   roots: string[][],
   color: string,
   practice = false,
-  limit = practice ? 40 : 12,
 ) {
   const positions = new Map<string, ReturnType<typeof position>>();
   let id = "",
@@ -87,7 +86,7 @@ export function openingDecisions(
         b.errors - a.errors ||
         a.path.length - b.path.length,
     )
-    .slice(0, limit)
+    .slice(0, practice ? 40 : 12)
     .map(({ choices, recommendations, ...item }) => ({
       ...item,
       choices: [...choices]
@@ -97,25 +96,63 @@ export function openingDecisions(
     }));
 }
 
-// Each game belongs to one branch. Count the player's next four decisions once,
-// including rare continuations that would be cut off in the position ranking.
-export function branchOverview(rows: Played[], roots: string[][], color: string) {
-  type Decision = ReturnType<typeof openingDecisions>[number];
-  const groups = new Map<string,Decision[]>();
-  for (const item of openingDecisions(rows,roots,color,false,Infinity)) {
-    const root = roots.find(r=>insideOpening(r,item.path));
-    if (!root || item.path.length > root.length+7) continue;
-    const key=item.path.slice(0,root.length+1).join(" ");
-    const group=groups.get(key) ?? [];
-    group.push(item);
-    groups.set(key,group);
+export type Branch = ReturnType<typeof counter> & {
+  path:string[];
+  sans:string[];
+  total:number;
+  children:Branch[];
+  positions:{path:string[]}[];
+};
+
+// Sibling frequencies share a denominator. Count each game once per prefix,
+// but accumulate the player's analyzed decisions from this prefix onwards.
+export function branchOverview(rows: Played[], roots:string[][], color:string) {
+  const groups=new Map<string,Branch[]>();
+  const errors=new Map<string,number>();
+  for(let from=0;from<rows.length;){
+    let end=from+1;
+    while(end<rows.length && rows[end].game_id===rows[from].game_id) end++;
+    const game=rows.slice(from,end);
+    from=end;
+    const moves=game.map(m=>m.uci);
+    const root=roots.find(r=>insideOpening(r,moves));
+    if(!root || game.length<=root.length+1)continue;
+    const key=root.join(" ");
+    let siblings=groups.get(key)??[];
+    groups.set(key,siblings);
+    const ancestors:Branch[]=[];
+    for(let i=root.length;i<Math.min(game.length,root.length+8);i++){
+      const row=game[i];
+      if(row.color!==color && i+1===game.length)break;
+      let node:Branch|undefined=siblings.find(n=>n.path[i]===row.uci);
+      if(!node){
+        node={...counter(),path:moves.slice(0,i+1),sans:game.slice(0,i+1).map(m=>m.san),
+          total:0,children:[],positions:[]};
+        siblings.push(node);
+      }
+      ancestors.push(node);
+      siblings=node.children;
+      const tally=counter();
+      count(tally,{...row,color});
+      node.games++;
+      node.wins+=tally.wins;
+      node.finished+=tally.finished;
+      if(row.color!==color)continue;
+      const path=moves.slice(0,i);
+      const position=path.join(" ");
+      errors.set(position,(errors.get(position)??0)+tally.errors);
+      for(const parent of ancestors){
+        parent.analyzed+=tally.analyzed;
+        parent.best+=tally.best;
+        parent.errors+=tally.errors;
+        const prior=parent.positions[0];
+        if(!prior || errors.get(position)!>(errors.get(prior.path.join(" "))??0))parent.positions=[{path}];
+      }
+    }
   }
-  return [...groups.values()].map(group=>{
-    const start=group.reduce((a,b)=>a.path.length<=b.path.length?a:b);
-    const analyzed=group.reduce((sum,d)=>sum+d.analyzed,0);
-    const errors=group.reduce((sum,d)=>sum+d.errors,0);
-    const best=group.reduce((sum,d)=>sum+d.best,0);
-    group.sort((a,b)=>b.errors-a.errors || b.games-a.games || a.path.length-b.path.length);
-    return {path:start.path, wins:start.wins, finished:start.finished, games:start.games, sans:start.sans, analyzed, errors, best, positions:group.slice(0,4)};
-  }).sort((a,b)=>b.games-a.games);
+  function rank(nodes:Branch[]):Branch[]{
+    const total=nodes.reduce((sum,n)=>sum+n.games,0);
+    return nodes.sort((a,b)=>b.games-a.games).map(b=>({...b,total,children:rank(b.children).slice(0,5)}));
+  }
+  return [...groups.values()].flatMap(rank).sort((a,b)=>b.games-a.games);
 }

@@ -130,6 +130,10 @@ test("branch overview counts games once, excludes missing analysis and stops at 
   assert.deepEqual([main.games,main.analyzed,main.errors],[2,8,2]);
   assert.deepEqual([main.path,main.wins,main.finished],[["e4","e5"],1,2]);
   assert.equal(main.positions[0].path.length,6);
+  assert.equal(main.total,3);
+  assert.equal(main.children[0].total,2);
+  assert.equal(main.children[0].children[0].analyzed,6);
+  assert.equal(main.children[0].children[0].errors,2);
   assert.deepEqual([other.games,other.analyzed,other.errors],[1,0,0]);
 });
 

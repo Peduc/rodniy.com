@@ -351,7 +351,7 @@ api.get("/repertoires/:id", (req, res) => {
 api.get("/repertoires/:id/decisions", async (req, res) => {
   const rep = one("SELECT id,color FROM repertoires WHERE id=?", req.params.id);
   if (!rep) return res.status(404).json({ error: "Дебют не найден." });
-  return sendReport(res, await report("decisions", {id:rep.id,color:rep.color,practice:req.query.practice==="1",overview:req.query.overview==="1",format:2}));
+  return sendReport(res, await report("decisions", {id:rep.id,color:rep.color,practice:req.query.practice==="1",overview:req.query.overview==="1",format:3}));
 });
 api.post("/repertoires/:id/personal", async (req, res) => {
   const rep = one("SELECT * FROM repertoires WHERE id=?", req.params.id);
