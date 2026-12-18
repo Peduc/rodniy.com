@@ -42,6 +42,7 @@ export function openingDecisions(
   roots: string[][],
   color: string,
   practice = false,
+  limit = practice ? 40 : 12,
 ) {
   const positions = new Map<string, ReturnType<typeof position>>();
   let id = "",
@@ -86,7 +87,7 @@ export function openingDecisions(
         b.errors - a.errors ||
         a.path.length - b.path.length,
     )
-    .slice(0, practice ? 40 : 12)
+    .slice(0, limit)
     .map(({ choices, recommendations, ...item }) => ({
       ...item,
       choices: [...choices]
@@ -94,4 +95,27 @@ export function openingDecisions(
         .sort((a, b) => b.games - a.games),
       recommendations: [...recommendations].sort((a, b) => b[1] - a[1]),
     }));
+}
+
+// Each game belongs to one branch. Count the player's next four decisions once,
+// including rare continuations that would be cut off in the position ranking.
+export function branchOverview(rows: Played[], roots: string[][], color: string) {
+  type Decision = ReturnType<typeof openingDecisions>[number];
+  const groups = new Map<string,Decision[]>();
+  for (const item of openingDecisions(rows,roots,color,false,Infinity)) {
+    const root = roots.find(r=>insideOpening(r,item.path));
+    if (!root || item.path.length > root.length+7) continue;
+    const key=item.path.slice(0,root.length+1).join(" ");
+    const group=groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key,group);
+  }
+  return [...groups.values()].map(group=>{
+    const start=group.reduce((a,b)=>a.path.length<=b.path.length?a:b);
+    const analyzed=group.reduce((sum,d)=>sum+d.analyzed,0);
+    const errors=group.reduce((sum,d)=>sum+d.errors,0);
+    const best=group.reduce((sum,d)=>sum+d.best,0);
+    group.sort((a,b)=>b.errors-a.errors || b.games-a.games || a.path.length-b.path.length);
+    return {games:start.games, sans:start.sans, analyzed, errors, best, positions:group.slice(0,4)};
+  }).sort((a,b)=>b.games-a.games);
 }

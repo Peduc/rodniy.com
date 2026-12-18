@@ -14,8 +14,8 @@ const names: Record<string, string> = {
 };
 export function GradeKey() {
   return <div className="grade-key">
-    <span className="book">Теория</span><span className="best">Лучший ход Stockfish</span>
-    <span className="ok">Допустимо</span><span className="error">Ошибка или неточность</span>
+    <span data-grade="book">Теория</span><span data-grade="best">Лучший ход Stockfish</span>
+    <span data-grade="ok">Допустимо</span><span data-grade="error">Ошибка или неточность</span>
     <small>Очко дают только синий и зелёный с первой попытки.</small>
   </div>;
 }
@@ -26,7 +26,7 @@ export function MoveSteps({ limit, results }: { limit: number; results: Grade[] 
   return (
     <span className="rush-steps" role="img" aria-label={label} title={label}>
       {Array.from({ length: limit }, (_, i) => (
-        <i key={i} className={results[i] ? results[i] : ""} />
+        <i key={i} data-grade={results[i]} />
       ))}
     </span>
   );
@@ -245,8 +245,8 @@ export function Board({
           }),
         )}
         {feedback && (earnsPoint(feedback.grade)
-          ? <span key={feedback.id} aria-hidden="true" className={"board-flash "+feedback.grade} />
-          : createPortal(<span key={feedback.id} aria-hidden="true" className={"board-flash screen-glow "+feedback.grade} />, document.body))}
+          ? <span key={feedback.id} aria-hidden="true" className="board-flash" data-grade={feedback.grade} />
+          : createPortal(<span key={feedback.id} aria-hidden="true" className="board-flash screen-glow" data-grade={feedback.grade} />, document.body))}
         {arrow && <svg className="board-correction" viewBox="0 0 800 800" role="img" aria-label="Правильный ход" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:8}}>
           <defs><marker id={arrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ed5555"/></marker></defs>
           <g opacity=".68"><line x1={arrow[0][0]} y1={arrow[0][1]} x2={arrow[1][0]} y2={arrow[1][1]} stroke="#ed5555" strokeWidth="18" strokeLinecap="round" markerEnd={`url(#${arrowId})`} /></g>

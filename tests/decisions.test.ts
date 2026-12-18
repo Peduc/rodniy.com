@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openingDecisions } from "../shared/decisions.ts";
+import { branchOverview, openingDecisions } from "../shared/decisions.ts";
 import { openingRoots, preparedStart } from "../shared/opening-map.ts";
 import { repertoires } from "../shared/repertoires.ts";
 import { Chess } from "chess.js";
@@ -118,4 +118,16 @@ test("win rates use the player's color, include draws and exclude unfinished gam
       assert.deepEqual([stat.games,stat.finished,stat.wins],[5,4,color==="b"?2:1]);
     }
   }
+});
+
+test("branch overview counts games once, excludes missing analysis and stops at four replies",()=>{
+  const rows=["e5","e5","c5"].flatMap((reply,i)=>
+    ["e4",reply,"Nf3","Nc6","d4","d6","c3","Nf6","Bd3","h6","a3"].map((san,j)=>({
+      game_id:String(i),color:j%2?"b":"w",san,uci:san,
+      best:i===2?undefined:"d4",suggestion:"d4",severity:j===6||j===10?"inaccuracy":undefined
+    })));
+  const [main,other]=branchOverview(rows,[["e4"]],"w");
+  assert.deepEqual([main.games,main.analyzed,main.errors],[2,8,2]);
+  assert.equal(main.positions[0].path.length,6);
+  assert.deepEqual([other.games,other.analyzed,other.errors],[1,0,0]);
 });

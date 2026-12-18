@@ -80,7 +80,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const [problemIndex,setProblemIndex]=useState(0);
   const [finding,setFinding]=useState(false);
   const [feedback,setFeedback]=useState<{id:number;grade:Grade;text:string}|null>(null);
-  const [section,setSection] = useState("Развилки");
+  const [section,setSection] = useState("Обзор");
   const [results,setResults] = useState<Grade[]>([]);
   const retry = useRef<{id:string} | null>(null);
   const feedbackId=useRef(0);
@@ -678,7 +678,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       if (!previous) setResults([...results,grade]);
       const suggestion = followLine ? playUci(new Chess(fen),branchMove).san : r.assessment.best;
       const label = r.correct ? (previous ? "Исправлено · без очка" : gradeLabel[grade])
-        : gradeLabel[grade]+" · попробуйте "+suggestion;
+        : (grade==="error" ? "Ошибка" : "Без очка")+" · лучше "+suggestion;
       setFeedback({id:++feedbackId.current,grade,text:san+" · "+label});
       if (!r.correct) {
         retry.current = previous ?? {id};
@@ -896,26 +896,17 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 </select>}
             </label>}
             <label>
-              Кто двигает фигуры
+              За соперника играет
               <select value={movement} onChange={e=>{changeReply(); setMovement(e.target.value);}}>
-                <option value="auto">Я за себя, компьютер за соперника</option>
-                <option value="manual">Я за обе стороны</option>
+                <option value="auto">Компьютер</option>
+                <option value="manual">Я сам</option>
               </select>
             </label>
             <SeriesLength value={length} onChange={changeLength} />
             <GradeKey />
           </div>
-          {personalPractice && <p className="subtle">Ответы взяты из ваших партий. Если продолжений нет, отвечает Stockfish.</p>}
-          <p className="subtle">
-            {movement === "auto"
-              ? "Ответы соперника передвигаются автоматически."
-              : "Ответ соперника выбирается по заданной логике и показывается подсказкой; фигуру передвигаете вы."}
-            {theory && !freeContinuation && " Повторяйте выбранную линию. Лучший ход Stockfish тоже засчитывается."}
-            {!theory && !scopedPractice && (mode === "weighted" || mode === "common") && " Частоты учитываются только среди подготовленных ответов этого дебюта; без статистики используется репертуар."}
-            {scopedPractice && " Исследуем продолжение выбранного дебюта: ходы проверяет Stockfish."}
-            {" "}Свои ходы за {rep.color === "w" ? "белых" : "чёрных"} вспоминайте самостоятельно.
-
-          </p>
+          {movement==="manual" && <p className="subtle">За соперника ходите по подсказке.</p>}
+          {personalPractice && source==="personal" && <p className="subtle">Если в ваших партиях нет ответа, его выберет Stockfish.</p>}
             <div className="row">
               <button onClick={() => navigate("repertoire", { id: selected, lineId })}>Изучить карту ↗</button>
               <button className="primary" onClick={() => settingsDialog.current?.close()}>Готово</button>
@@ -936,14 +927,13 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         <button className="primary" aria-label="Тренировать дебют" disabled={rep.id!==selected} onClick={()=>navigate("training",{id:selected})}><span>Тренировать </span>▷</button>
       </div>
       <div className="library-sections" role="group" aria-label="Раздел репертуара">
-        {["Развилки","Мои партии","Варианты","Lichess","Поиск"].map(name =>
+        {["Обзор","Мои партии","Варианты","Lichess","Поиск"].map(name =>
           <button key={name} aria-pressed={section===name} onClick={()=>setSection(name)}>{name}</button>)}
       </div>
       <div className="library-content">
-      {rep.id!==selected ? <p>Загружаем дебют…</p> : section==="Развилки" ?
+      {rep.id!==selected ? <p>Загружаем дебют…</p> : section==="Обзор" ?
         <Decisions key={"decisions-"+selected} id={selected} onTrain={moves=>{
-          const branch = continuationLine<any>(rep.lines,moves,lineId);
-          navigate("training",{id:selected,lineId:branch?.id,startPath:moves,explorerPractice:!branch,personalPractice:!branch});
+          navigate("training",{id:selected,startPath:moves,explorerPractice:true,personalPractice:true});
         }} />
       : section==="Мои партии" || section==="Поиск" ? resources
       : section==="Lichess" ? <CoverageMap rep={rep} current={path}
@@ -965,7 +955,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             <div className="practice-progress"><MoveSteps limit={visibleLength} results={results} />
               <b>{results.filter(earnsPoint).length}/{visibleLength}</b>
             </div>
-            {feedback ? <span role="status" className={"stockfish-feedback "+feedback.grade}>{feedback.text}</span> : <>
+            {feedback ? <span role="status" className="stockfish-feedback" data-grade={feedback.grade}>{feedback.text}</span> : <>
             <span>
               {finding ? "Ищем развилки…" : training
                 ? running

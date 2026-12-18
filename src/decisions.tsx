@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Chess } from "chess.js";
 import { playUci } from "../shared/chess";
-import type { openingDecisions } from "../shared/decisions";
+import type { branchOverview, openingDecisions } from "../shared/decisions";
 import { api } from "./api";
 import { PlayButton } from "./personal-branches";
 
@@ -84,25 +84,48 @@ function Comparison({item,onTrain}:{item:Decision;onTrain:(path:string[])=>void}
 }
 
 export function Decisions({id,onTrain}:{id:string;onTrain:(path:string[])=>void}) {
-  const [items,setItems]=useState<Decision[]>();
+  const [items,setItems]=useState<ReturnType<typeof branchOverview>>();
+  const [selected,select]=useState<number>();
   const [index,setIndex]=useState(0);
   const [error,setError]=useState("");
   useEffect(()=>{
     let active=true;
-    api("/repertoires/"+id+"/decisions").then(data=>{if(active)setItems(data)}).catch(e=>{if(active)setError(e.message)});
+    api("/repertoires/"+id+"/decisions?overview=1").then(data=>{if(active)setItems(data)}).catch(e=>{if(active)setError(e.message)});
     return ()=>{active=false};
   },[id]);
+  const branch=selected===undefined ? undefined : items?.[selected];
+  if(branch) return <section className="panel decisions">
+    <div className="compare-picker">
+      <button onClick={()=>select(undefined)}>← Все ветки</button>
+      {branch.positions.map((p,i)=><button key={i} aria-pressed={index===i}
+        onClick={()=>setIndex(i)}>{p.sans.at(-1)}</button>)}
+    </div>
+    <Comparison key={index} item={branch.positions[index]} onTrain={onTrain}/>
+  </section>;
+  const top=items?.slice(0,5) ?? [];
+  const weakest=top.filter(b=>b.errors).sort((a,b)=>b.positions[0].errors-a.positions[0].errors)[0];
   return <section className="panel decisions">
     {error ? <p role="alert">{error}</p> : !items ? <p>Собираем позиции…</p> : !items.length ?
-      <p>В ваших партиях пока нет ответов в этом дебюте.</p> : <>
-      <div className="compare-picker">
-        <select aria-label="Развилка" value={index} onChange={e=>setIndex(Number(e.target.value))}>
-          {items.map((item,i)=><option key={i} value={i}>№ {i+1} · {item.sans.slice(-3).join(" ")} · партий {item.games} · ошибок {item.errors}</option>)}
-        </select>
-        <button aria-label="Предыдущая развилка" disabled={!index} onClick={()=>setIndex(index-1)}>←</button>
-        <button aria-label="Следующая развилка" disabled={index===items.length-1} onClick={()=>setIndex(index+1)}>→</button>
-      </div>
-      <Comparison key={index} item={items[index]} onTrain={onTrain}/>
-    </>}
+      <p>В ваших партиях пока нет ответов в этом дебюте.</p> : <div className="branch-overview">
+      <h3>Ключевые ветки</h3>
+      <div className="branch-grid branch-labels"><span>Вариант</span><span>Партий</span><span>Без ошибок</span><span>Ошибок / ходов</span></div>
+      {top.map((b,i)=>{
+        const n=b.sans.length;
+        const name=(id==="london" ? b.sans.slice(-3,-1).join(" ")+" " : "")+Math.ceil(n/2)+(n%2?". ":"…")+b.sans[n-1];
+        const good=b.analyzed-b.errors;
+        return <div className="branch-grid" key={i}>
+          <button className="branch-name" onClick={()=>{select(i);setIndex(0)}}>{name} ›</button>
+          <span>{b.games}</span>
+          <div className="branch-score" title={good+" из "+b.analyzed}>
+            <span><i style={{width:(b.analyzed?100*good/b.analyzed:0)+"%"}}/></span>
+            <b>{percent(good,b.analyzed)}</b>
+          </div>
+          <span>{b.analyzed?b.errors+" / "+b.analyzed:"—"}</span>
+          <PlayButton label={"Тренировать "+name} onClick={()=>onTrain(b.positions[0].path)}/>
+        </div>;
+      })}
+      {weakest && <p className="branch-priority">Повторить в первую очередь · <b>{sequence(weakest.positions[0])}</b></p>}
+      <p className="subtle">Доля ходов без ошибок и неточностей по Stockfish. Учитываются первые четыре ваших хода в ветке, для которых есть анализ.</p>
+    </div>}
   </section>;
 }

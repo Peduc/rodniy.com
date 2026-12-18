@@ -3,7 +3,7 @@ import { all, one } from "./db.ts";
 import { gameFilter, repertoireLinks } from "./analytics.ts";
 import { personalBranches } from "../shared/personal-branches.ts";
 import { matchingPlies } from "../shared/variation-search.ts";
-import { openingDecisions } from "../shared/decisions.ts";
+import { branchOverview, openingDecisions } from "../shared/decisions.ts";
 import {
   openingRoots,
   openingMapRoot,
@@ -143,10 +143,12 @@ export function decisions({
   id,
   color,
   practice,
+  overview,
 }: {
   id: string;
   color: string;
   practice?: boolean;
+  overview?: boolean;
 }) {
   const roots = openingRoots(id);
   if (!roots.length) return [];
@@ -161,5 +163,5 @@ export function decisions({
     color,
     Math.max(...roots.map((root) => root.length)) + 8,
   );
-  return openingDecisions(rows, roots, color, practice);
+  return overview ? branchOverview(rows, roots, color) : openingDecisions(rows, roots, color, practice);
 }
