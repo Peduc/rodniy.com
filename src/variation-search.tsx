@@ -25,7 +25,7 @@ export function VariationSearch({ id, name, onOpen, onTrain, navigate }: any) {
           {data[kind].map((r: any, index: number) => <article className="variation-search-hit" key={index}>
             <strong>{r.name || `${r.games} партий · ${r.lineId ? "Есть в репертуаре" : "Нет подготовленной ветки"}`}</strong>
             <p className="variation-search-sequence">{r.sans.map((san: string, i: number) => <span key={i} className={i === r.ply - 1 ? "search-match" : ""}>{i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ""}{san} </span>)}</p>
-            <div className="row"><button onClick={() => onOpen(r)}>На доску →</button><button onClick={() => onTrain(r)}>Тренировать отсюда →</button>{r.gameId && <button onClick={() => navigate("games", { gameId: r.gameId, ply: r.ply })}>Партия от {date(r.date)} ↗</button>}</div>
+            <div className="row">{onOpen && <button onClick={() => onOpen(r)}>На доску →</button>}<button onClick={() => onTrain(r)}>Тренировать отсюда →</button>{r.gameId && <button onClick={() => navigate("games", { gameId: r.gameId, ply: r.ply })}>Партия от {date(r.date)} ↗</button>}</div>
           </article>)}
           {total > 30 && <p className="subtle">Показаны первые 30 совпадений. Уточните последовательность ходов.</p>}
         </section>)}

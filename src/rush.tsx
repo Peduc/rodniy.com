@@ -36,6 +36,8 @@ export function OpeningRush() {
     [saveError, setSaveError] = useState("");
   const [message, setMessage] = useState(""),
     [correction, setCorrection] = useState<string>();
+  const [misses, setMisses] = useState<number[]>([]);
+  const [total, setTotal] = useState(0);
   const [done, setDone] = useState(0),
     [limit, setLimit] = useState(3),
     [score, setScore] = useState(0);
@@ -117,6 +119,7 @@ export function OpeningRush() {
     roundLimit.current = depth;
     steps.current = 0;
     setDone(0);
+    setMisses([]);
     assisted.current = false;
     recorded.current = false;
     setHint(false);
@@ -177,6 +180,8 @@ export function OpeningRush() {
     setHint(false);
     setError("");
     const token = generation.current;
+    const retrying = phase === "wrong";
+    if (!retrying) setTotal(n => n + 1);
     setGlow((prev) => ({
       id: (prev?.id || 0) + 1,
       bad: uci !== best.current.bestmove,
@@ -184,7 +189,9 @@ export function OpeningRush() {
     if (uci !== best.current.bestmove) {
       const san = playUci(new Chess(fen), best.current.bestmove).san;
       setCorrection(best.current.bestmove);
-      setMessage(`Нужно было ${san}. Посмотрите на красную стрелку.`);
+      if (!retrying) setMisses([...misses, steps.current]);
+      lock.current = false;
+      setMessage(`Ошибка засчитана. Попробуйте ещё раз — ${san}.`);
       setPhase("wrong");
       record(false);
       return;
@@ -195,15 +202,16 @@ export function OpeningRush() {
     setLast(uci);
     steps.current++;
     setDone(steps.current);
-    setScore((n) => n + 1);
+    setCorrection(undefined);
+    if (!retrying) setScore((n) => n + 1);
     if (steps.current >= roundLimit.current || c.isGameOver()) {
       setPhase("complete");
-      setMessage("Карточка пройдена. Отличная работа!");
+      setMessage(misses.length ? "Позиция пройдена с ошибками." : "Все ходы верны!");
       record(true);
       return;
     }
     setPhase("reply");
-    setMessage("Верно! Ответ соперника…");
+    setMessage(retrying ? "Исправлено. Ответ соперника…" : "Верно! Ответ соперника…");
     try {
       await new Promise((r) => setTimeout(r, 280));
       const reply = await coach(c.fen(), () => token === generation.current);
@@ -218,7 +226,7 @@ export function OpeningRush() {
         return;
       }
       setPhase("thinking");
-      setMessage("Верно! Найдите следующий лучший ход");
+      setMessage("Найдите следующий лучший ход");
       await prepare(c.fen(), token);
     } catch (e: any) {
       if (token === generation.current) {
@@ -291,14 +299,14 @@ export function OpeningRush() {
       <div className="rush-title">
         <h1>Дебютный раш</h1>
         <span className="rush-score">
-          Верных ходов <strong>{score}</strong>
+          Сессия <strong>{score}/{total}</strong>
         </span>
         <button
           className="practice-light"
           title="Подсветить фигуру"
           aria-label="Подсветить фигуру"
           aria-pressed={hint}
-          disabled={phase !== "playing"}
+          disabled={phase !== "playing" && phase !== "wrong"}
           onClick={() => {
             setHint(!hint);
             assisted.current = true;
@@ -406,12 +414,13 @@ export function OpeningRush() {
                 {card.group.color === "w" ? "За белых" : "За чёрных"} · ход{" "}
                 {new Chess(fen).moveNumber()}
               </span>
+              <span>Верно {done - misses.filter(i => i < done).length}/{roundLimit.current}</span>
               <span
                 className="rush-steps"
                 aria-label={`Пройдено ${done} из ${roundLimit.current} ходов`}
               >
                 {Array.from({ length: roundLimit.current }, (_, i) => (
-                  <i key={i} className={i < done ? "filled" : ""} />
+                  <i key={i} className={misses.includes(i) ? "missed" : i < done ? "filled" : ""} />
                 ))}
               </span>
             </div>
@@ -421,10 +430,10 @@ export function OpeningRush() {
               orientation={card.group.color}
               last={last}
               onMove={move}
-              disabled={phase !== "playing"}
+              disabled={phase !== "playing" && phase !== "wrong"}
               hintFrom={hint ? best.current?.bestmove.slice(0, 2) : undefined}
               correction={correction}
-              feedback={glow}
+              whiteMistake feedback={glow}
             />
           </div>
           <div className="rush-side">

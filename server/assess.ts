@@ -6,7 +6,7 @@ import { loss, playUci } from "../shared/chess.ts";
 db.exec("CREATE INDEX IF NOT EXISTS moves_fen_uci ON moves(fen,uci)");
 
 // A single lightweight engine handles new moves. Keep the analysis worker independent.
-const nodes = 20000;
+
 let queue = Promise.resolve();
 let engine: Engine | undefined;
 let idle: ReturnType<typeof setTimeout> | undefined;
@@ -14,23 +14,30 @@ function stop() {
   engine?.close();
   engine = undefined;
 }
-function compare(fen: string, played?: string) {
+function compare(fen: string, played?: string, nodes = 20000) {
   const task = queue.then(async () => {
     const best = cachedCoach(fen, nodes, true);
     const actual =
       best?.bestmove === played ? best : cachedCoach(fen, nodes, true, played);
     if (best && actual) return { best, played: actual };
     clearTimeout(idle);
-    try {
+    async function search() {
       if (!engine || engine.dead) {
         engine = new Engine(true);
         await engine.init();
       }
-      if (!played) {
-        const hint = await engine.search(fen, nodes);
-        return { best: hint, played: hint };
+      if (played) return engine.compare(fen, played, nodes);
+      const hint = await engine.search(fen, nodes);
+      return { best: hint, played: hint };
+    }
+    try {
+      try {
+        return await search();
+      } catch (e) {
+        if (!engine?.dead) throw e;
+        stop();
+        return await search();
       }
-      return await engine.compare(fen, played, nodes);
     } catch (e) {
       stop();
       throw e;
@@ -62,6 +69,7 @@ export async function assessMove(fen: string, played: string) {
     setting("analysis", defaults).thresholds,
   );
   return {
+    bestUci: pair.best.bestmove,
     exact: played === pair.best.bestmove,
     severity: result.severity,
     best: playUci(new Chess(fen), pair.best.bestmove).san,
@@ -77,4 +85,8 @@ export async function hintSquare(fen: string) {
   );
   const move = saved?.move || (await compare(fen)).best.bestmove;
   return move.slice(0, 2);
+}
+
+export async function coachSearch(fen: string) {
+  return cachedCoach(fen, 200000) ?? (await compare(fen, undefined, 200000)).best;
 }

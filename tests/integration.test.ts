@@ -76,6 +76,20 @@ test("private API, authenticated PGN import, real Stockfish worker, review, expo
   assert.equal(check.data.severity,"blunder");
   assert.equal(check.data.best,game.moves[2].analysis.recommendation);
   assert.equal((await request("/assess",{fen:game.moves[2].fen,played:"a1a8"})).status,400);
+  const attempt = {
+    repertoireId:"ponziani", assisted:false, id: randomUUID(), practice: "engine",
+    fen: game.moves[2].fen, played: game.moves[2].uci,
+  };
+  const miss = await request("/training", attempt);
+  assert.equal(miss.data.correct, false);
+  await request("/training", attempt);
+  const correction = await request("/training", {
+    ...attempt, played: miss.data.assessment.bestUci, assisted: true,
+  });
+  assert.equal(correction.status, 200);
+  const stats = one("SELECT * FROM training WHERE repertoire_id=? AND position=?",
+    attempt.repertoireId, positionKey(attempt.fen));
+  assert.deepEqual([stats.attempts, stats.mistakes, stats.unaided], [1, 1, 0]);
   const review = (await request("/review")).data;
   assert.ok(review.some((x: any) => x.gameId === id && x.ply === 3));
   assert.equal(review.find((x: any) => x.gameId === id && x.ply === 3).lastMove, "e7e5");
@@ -228,7 +242,19 @@ test("position coach returns a legal engine recommendation without changing game
   await request("/login", { password: process.env.OWNER_PASSWORD });
   const before = one("SELECT count(*) AS n FROM games").n;
   const fen = new Chess().fen();
-  const response = await request("/coach", { fen });
+  const search = Engine.prototype.search;
+  let interrupted = false;
+  Engine.prototype.search = function (...args) {
+    if (!interrupted) {
+      interrupted = true;
+      this.child.kill();
+    }
+    return search.apply(this, args);
+  };
+  const response = await request("/coach", { fen }).finally(() => {
+    Engine.prototype.search = search;
+  });
+  assert.ok(interrupted);
   assert.equal(response.status, 200);
   assert.equal(response.data.fen, fen);
   assert.ok(playUci(new Chess(fen), response.data.best.bestmove));

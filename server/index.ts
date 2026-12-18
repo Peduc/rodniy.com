@@ -1,4 +1,4 @@
-import { assessMove, hintSquare } from "./assess.ts";
+import { assessMove, coachSearch, hintSquare } from "./assess.ts";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
 import { DatabaseSync } from "node:sqlite";
@@ -22,7 +22,7 @@ import {
   rebuildEdges,
   transaction,
 } from "./db.ts";
-import { Engine, defaults, cachedCoach } from "./engine.ts";
+import { defaults } from "./engine.ts";
 import { username, explorer, ratings, speeds } from "./providers.ts";
 import { importGame, queueAnalysis } from "./importer.ts";
 import {
@@ -491,24 +491,10 @@ api.post("/assess", async(req,res)=>{
   }
   res.json(await assessMove(board.fen(),played));
 });
-let coachBusy = false;
 api.post("/coach", async (req, res) => {
   const fen = z.string().max(150).parse(req.body.fen);
   try { new Chess(fen); } catch { return res.status(400).json({ error: "Некорректная позиция." }); }
-  const cached = cachedCoach(fen, 200000);
-  if (cached) return res.json({ fen, best: cached });
-  if (coachBusy) return res.status(429).json({ error: "Компьютер завершает предыдущий совет. Повторите через несколько секунд." });
-  coachBusy = true;
-  let engine: Engine | undefined;
-  try {
-    engine = new Engine();
-    await engine.init();
-    const best = await engine.search(fen, 200000);
-    res.json({ fen, best });
-  } finally {
-    engine?.close();
-    coachBusy = false;
-  }
+  res.json({ fen, best: await coachSearch(fen) });
 });
 api.get("/explorer", async (req, res) => {
   const fen = z.string().parse(req.query.fen);
@@ -525,13 +511,14 @@ api.get("/explorer", async (req, res) => {
     throw new Error("Неверный фильтр Lichess.");
   res.json(await explorer(fen, rs, ss));
 });
-api.post("/training", (req, res) => {
+api.post("/training", async (req, res) => {
   const b = z
     .object({
       id: z.string().uuid(),
       repertoireId: z.string(),
       fen: z.string(),
       played: z.string(),
+      practice: z.enum(["engine","line"]).optional(),
       assisted: z.boolean(),
       lineId: z.string().optional(),
     })
@@ -544,13 +531,18 @@ api.post("/training", (req, res) => {
   );
   if (!repertoire || c.turn() !== repertoire.color)
     throw new Error("Сейчас ход соперника.");
+  const fen = c.fen();
   playUci(c, b.played);
-  const correct = !!one(
+  const inBook = !!one(
     "SELECT 1 FROM repertoire_edges WHERE repertoire_id=? AND position=? AND uci=?",
     b.repertoireId,
     key,
     b.played,
   );
+  const assessment = b.practice ? await assessMove(fen, b.played) : undefined;
+  const correct = assessment
+    ? assessment.exact || (!assessment.severity && (inBook || b.practice === "engine"))
+    : inBook;
   const prior = one(
     "SELECT * FROM training WHERE repertoire_id=? AND position=?",
     b.repertoireId,
@@ -584,7 +576,7 @@ api.post("/training", (req, res) => {
       Date.now(),
     );
   });
-  res.json({ correct, ...s });
+  res.json({ correct, assessment, ...s });
 });
 api.post("/training/line", (req, res) => {
   const b = z
