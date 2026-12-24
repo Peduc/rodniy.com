@@ -96,7 +96,10 @@ function SeriesLength({ value, onChange }: { value:number; onChange:(n:number)=>
   </div>;
 }
 
+type OpeningChoice = { id: string; name: string; color: "w" | "b" };
+
 export function Repertoire({ training, target, fail, navigate }: any) {
+  const lastByColor = useRef<Partial<Record<OpeningChoice["color"], string>>>({});
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const keepTheory = useRef(false);
   const [theoryStart,setTheoryStart] = useState<number|null>(null);
@@ -117,7 +120,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const [browsingGroup, setBrowsingGroup] = useState<number | null>(null);
   const [sideTab, setSideTab] = useState("moves");
   const [priorities, setPriorities] = useState<any[]>([]),
-    [list, setList] = useState<any[]>([]),
+    [list, setList] = useState<OpeningChoice[]>([]),
     [selected, setSelected] = useState(target?.id || "ponziani"),
     [rep, setRep] = useState<any>(null),
     [lineId, setLineId] = useState(target?.lineId || ""),
@@ -874,6 +877,53 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       id:selected,startPath:root,explorerPractice:true,personalPractice:next==="personal"
     });
   }
+  const choices: OpeningChoice[] = list.length ? list : [rep];
+  const current: OpeningChoice = choices.find(r => r.id === selected) ?? rep;
+  const byColor = {
+    w: choices.filter(r => r.color === "w"),
+    b: choices.filter(r => r.color === "b"),
+  };
+  function selectOpening(id: string) {
+    if (id === selected) return;
+    lastByColor.current[current.color] = current.id;
+    setSelected(id);
+    if (!training) return;
+    keepTheory.current = theory || keepTheory.current;
+    if (currentMode === "personal" || currentMode === "lichess") {
+      navigate("training", {
+        id, explorerPractice: true, personalPractice: currentMode === "personal", startPath: openingRoots(id)[0],
+      });
+    } else if (target) navigate("training", { id });
+  }
+  const openingSelectors = (
+    <>
+      <select
+        className="opening-color"
+        aria-label="Цвет"
+        value={current.color}
+        disabled={training && busy}
+        onChange={e => {
+          const color = e.target.value as OpeningChoice["color"];
+          const options = byColor[color];
+          const next = options.find(r => r.id === lastByColor.current[color]) ?? options[0];
+          if (next) selectOpening(next.id);
+        }}
+      >
+        <option value="w" disabled={!byColor.w.length}>Белые</option>
+        <option value="b" disabled={!byColor.b.length}>Чёрные</option>
+      </select>
+      <select
+        aria-label="Дебют"
+        value={selected}
+        disabled={training && busy}
+        onChange={e => selectOpening(e.target.value)}
+      >
+        {byColor[current.color].map(r => (
+          <option key={r.id} value={r.id}>{r.name.replace(/^Дебют /, "")}</option>
+        ))}
+      </select>
+    </>
+  );
   const branchStatus = (
       <section className="branch-status" aria-label="Текущая ветка">
         <div>
@@ -927,20 +977,21 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     <>
       {training ? (<>
         <div className="practice-toolbar">
-          <select aria-label="Дебют" disabled={busy} value={selected} onChange={e => {
-            const id=e.target.value;
-            keepTheory.current=theory;
-            setSelected(id);
-            if (currentMode==="personal" || currentMode==="lichess") {
-              navigate("training",{id,explorerPractice:true,personalPractice:currentMode==="personal",startPath:openingRoots(id)[0]});
-            } else if (target) navigate("training",{id});
-          }}>
-            {list.map(r => <option key={r.id} value={r.id}>{r.name.replace(/^Дебют /,"")} · {r.color === "w" ? "белые" : "чёрные"}</option>)}
-          </select>
-          {running
-            ? <button disabled={busy && at(path).turn()===rep.color} onClick={() => explore()}>Ⅱ Пауза</button>
-            : paused ? <button className="primary" onClick={returnToSeries}>К серии</button>
-            : <button className="primary" disabled={finding || busy || !line || rep.id !== selected} onClick={start} title="Начать тренировку">▶ Старт</button>}
+          {openingSelectors}
+          {running ? (
+            <button disabled={busy && at(path).turn() === rep.color} onClick={() => explore()} aria-label="Пауза">
+              Ⅱ<span> Пауза</span>
+            </button>
+          ) : paused ? (
+            <button className="primary" onClick={returnToSeries} aria-label="К серии">
+              ▶<span> К серии</span>
+            </button>
+          ) : (
+            <button className="primary" disabled={finding || busy || !line || rep.id !== selected}
+              onClick={start} title="Начать тренировку" aria-label="Старт">
+              ▶<span> Старт</span>
+            </button>
+          )}
           <dialog ref={settingsDialog} className="panel practice-settings" aria-labelledby="practice-title">
             <div className="panel-heading">
               <h3 id="practice-title">Настройки тренировки</h3>
@@ -1019,9 +1070,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       </>) : <>
       <PageTitle title="Мой репертуар" eyebrow="ДЕБЮТЫ" />
       <div className="library-controls">
-        <select aria-label="Дебют" value={selected} onChange={e=>setSelected(e.target.value)}>
-          {list.map(r => <option key={r.id} value={r.id}>{r.name.replace(/^Дебют /,"")} · {r.color==="w"?"белые":"чёрные"}</option>)}
-        </select>
+        {openingSelectors}
         <button className="primary" aria-label="Тренировать дебют" disabled={rep.id!==selected} onClick={()=>navigate("training",{id:selected})}><span>Тренировать </span>▷</button>
       </div>
       <div className="library-sections" role="group" aria-label="Раздел репертуара">

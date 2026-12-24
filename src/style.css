@@ -2126,7 +2126,6 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
 @media(max-width:850px){
   .practice-page .chess-layout > section:first-child > .board-opening-map {order:2;}
   .practice-toolbar {gap:5px;}
-  .practice-toolbar > select {font-size:14px;}
 }
 
 .board-flash.screen-glow {
@@ -2150,16 +2149,16 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
   .practice-page .board-top { grid-template-columns:minmax(0,1fr); }
   .practice-page .board-top .training-state { display:none; }
 }
-.library-controls { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
-.library-controls select { flex:1 1 240px; min-width:0; }
+.library-controls { display:flex; gap:10px; margin-bottom:16px; }
+.library-controls select { flex:1; min-width:0; height:44px; }
 .library-sections { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:18px; }
 .library-sections button { padding:9px 14px; font-size:14px; }
 
 @media(max-width:540px){
-  .library-controls button { width:100%; }
   .library-sections button { flex:auto; padding:8px; }
 }
 
+:is(.practice-toolbar,.library-controls) > .opening-color { flex:0 0 136px; }
 :is(.practice-toolbar,.library-controls) > select {
   appearance:none;
   padding-right:42px;
@@ -2169,7 +2168,15 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
   background-position:right 14px center;
 }
 @media(max-width:540px){
-  :is(.practice-toolbar,.library-controls) > select { padding-right:28px; background-position:right 7px center; }
+  :is(.practice-toolbar,.library-controls) > .opening-color { flex-basis:calc(4em + 28px); }
+  .layout main :is(.practice-toolbar,.library-controls) > select {
+    font-size:clamp(12px, 5vw - 4px, 16px);
+    font-weight:500;
+    padding-inline:6px 22px;
+    background-position:right 3px center;
+  }
+  :is(.practice-toolbar,.library-controls) > button { flex:0 0 44px; font-size:18px; padding:0; }
+  :is(.practice-toolbar,.library-controls) > button span { display:none; }
 }
 @media(forced-colors:active){
   :is(.practice-toolbar,.library-controls) > select { appearance:auto; background-image:none; }
@@ -2298,10 +2305,7 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
 @media(max-width:540px) {
   .page-title:has(+ .library-controls) { margin:8px 0 12px; }
   .page-title:has(+ .library-controls) .eyebrow { display:none; }
-  .library-controls { flex-wrap:nowrap; gap:8px; margin-bottom:8px; }
-  .library-controls select { flex:1; margin:0; }
-  .library-controls .primary { width:44px; font-size:20px; padding:0; }
-  .library-controls .primary span { display:none; }
+  .library-controls { gap:5px; margin-bottom:8px; }
   .library-sections { flex-wrap:nowrap; gap:0; margin-bottom:10px; }
   .library-sections button { font-size:clamp(11px,3vw,13px); padding:10px 2px; }
 }
