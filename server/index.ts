@@ -245,6 +245,10 @@ async function sendReport(res: express.Response, body: Buffer) {
   return res.send(await decompress(body));
 }
 api.get("/practice-priorities", async (req, res) => sendReport(res, await report("priorities")));
+api.get("/opening-names", (_req, res) => {
+  res.json(all("SELECT opening FROM games WHERE opening <> '' GROUP BY opening ORDER BY count(*) DESC, opening")
+    .map(row => row.opening));
+});
 api.get("/stats", async (req, res) => sendReport(res, await report("stats", req.query)));
 api.get("/games", async (req, res) => sendReport(res, await report("games",req.query)));
 api.get("/games/:id", async (req, res) => {

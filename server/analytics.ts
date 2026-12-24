@@ -42,7 +42,7 @@ export function statistics(q: Record<string, any>) {
   );
   const breakdown: Record<string, Record<string, any>> = { color: {}, phase: {}, tactics: {} };
   const add = (dimension: string, key: string, r: any, mistake: boolean) => {
-    const b = breakdown[dimension][key] ||= { key, analyzed: 0, total: 0, count: 0, examples: [] };
+    const b = breakdown[dimension][key] ||= { key, analyzed: 0, total: 0, count: 0, examples: [], motifs: {} };
     b.total++;
     if (r.result) b.analyzed++;
     if (mistake) {
@@ -50,6 +50,7 @@ export function statistics(q: Record<string, any>) {
       b.examples.unshift({ gameId: r.id, ply: r.ply, date: r.date });
       b.examples = b.examples.slice(0, 3);
     }
+    return b;
   };
   const months: Record<string, any> = {};
   const groups: Record<string, any> = {};
@@ -68,11 +69,15 @@ export function statistics(q: Record<string, any>) {
     const parsed = r.result ? JSON.parse(r.result) : null;
     r.category = parsed?.severity ? parsed.category : null;
     const isMistake = !!parsed?.severity && (!q.category || parsed.category === q.category);
-    add("color", r.color, r, isMistake);
-    add("phase", r.phase, r, isMistake);
+    const color = add("color", r.color, r, isMistake);
+    const phase = add("phase", r.phase, r, isMistake);
     if (isMistake) {
-      const motifs = positionMotifs(r.fen, r.result);
-      for (const motif of motifs) add("tactics", motif, r, true);
+      for (const motif of positionMotifs(r.fen, r.result)) {
+        add("tactics", motif, r, true);
+        for (const group of [color, phase]) {
+          group.motifs[motif] = (group.motifs[motif] || 0) + 1;
+        }
+      }
     }
     if (!r.result) continue;
     bucket.analyzed++;

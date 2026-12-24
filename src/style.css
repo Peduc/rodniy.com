@@ -300,111 +300,6 @@ header {
   letter-spacing: 1.8px;
   color: #7e8b74;
 }
-.hero {
-  display: flex;
-  position: relative;
-  overflow: hidden;
-  justify-content: space-between;
-  background: #e8eddf;
-  border: 1px solid #dfe6d3;
-  border-radius: 13px;
-  min-height: 270px;
-  padding: 33px 37px;
-  margin: 22px 0 30px;
-}
-.hero h2 {
-  font-size: 33px;
-  line-height: 1.25;
-  letter-spacing: -0.8px;
-  margin-top: 16px;
-}
-.hero h2 em {
-  color: #597445;
-}
-.hero p {
-  font-size: 11px;
-  color: #738269;
-  margin: 17px 0;
-}
-.hero button {
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid #a8b997;
-  border-radius: 0;
-  padding: 8px 0;
-  font-size: 11px;
-  min-width: 150px;
-  text-align: left;
-}
-.hero button span {
-  float: right;
-}
-.hero-chess {
-  width: 33%;
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-.hero-chess:before {
-  content: "";
-  position: absolute;
-  width: 210px;
-  height: 210px;
-  background: repeating-conic-gradient(#d8e0cd 0% 25%, #e4eada 0% 50%) 0/70px
-    70px;
-  transform: rotate(-15deg);
-  opacity: 0.7;
-  border-radius: 5px;
-}
-.hero-chess > span {
-  font-size: 215px;
-  line-height: 1;
-  transform: rotate(-10deg);
-  color: #396048;
-  text-shadow: 10px 13px 0 #cad5bf;
-  position: relative;
-}
-.hero-caption {
-  font-size: 8px;
-  letter-spacing: 1.8px;
-  color: #869877;
-  position: absolute;
-  bottom: 0;
-  white-space: nowrap;
-}
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 15px;
-  margin: 22px 0;
-}
-.metric {
-  text-align: left;
-  padding: 20px;
-  background: #fffefb;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-}
-.metric small {
-  font-size: 11px;
-  color: #74816f;
-  display: block;
-}
-.metric small span {
-  float: right;
-  color: #99a490;
-}
-.metric strong {
-  display: block;
-  font-size: 34px;
-  font-weight: 500;
-  letter-spacing: -1px;
-  margin: 18px 0 12px;
-}
-.metric p {
-  font-size: 10px;
-  color: #69765f;
-}
 .two-col {
   display: grid;
   grid-template-columns: 1.5fr 1fr;
@@ -451,47 +346,6 @@ header {
   color: #687e57;
   white-space: nowrap;
 }
-.dark-panel {
-  background: #254b3c;
-  color: #f3f5e8;
-  position: relative;
-  overflow: hidden;
-}
-.dark-panel .eyebrow {
-  color: #a6b69b;
-}
-.dark-panel h2 {
-  font-size: 34px;
-  margin: 24px 0 18px;
-}
-.dark-panel h2 em {
-  color: #c3d4a8;
-}
-.dark-panel p {
-  font-size: 12px;
-  color: #b7c7ac;
-  max-width: 300px;
-}
-.dark-panel button {
-  margin-top: 28px;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: #e4ecd7;
-}
-.opening-pills {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 23px;
-}
-.opening-pills span {
-  border: 1px solid #58715b;
-  color: #c1d0b3;
-  border-radius: 5px;
-  padding: 6px 8px;
-  font-size: 9px;
-}
 .empty {
   text-align: center;
   padding: 30px 15px;
@@ -515,91 +369,6 @@ header {
   font-size: 11px;
   line-height: 1.65;
   margin: 12px 0;
-}
-.filters {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  margin: 12px 0 22px;
-}
-.filters label {
-  margin: 0;
-  flex: 1;
-  min-width: 110px;
-  font-size: 10px;
-}
-.filters input,
-.filters select {
-  font-size: 11px;
-  padding: 9px;
-}
-.filters input[type="date"] {
-  min-width: 125px;
-}
-.filters .text-button {
-  margin-bottom: 6px;
-  font-size: 10px;
-}
-.chart {
-  height: 220px;
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-  padding: 15px 0;
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-}
-.chart button {
-  border: 0;
-  display: flex;
-  flex: 1;
-  min-width: 45px;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  background: none;
-  padding: 0;
-  font-size: 11px;
-}
-.chart i {
-  width: 70%;
-  background: #9aaf81;
-  border-radius: 4px 4px 0 0;
-  min-height: 4px;
-}
-.chart small {
-  font-size: 9px;
-}
-.weakness {
-  display: flex;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  gap: 18px;
-  align-items: center;
-  padding: 15px 0;
-  background: none;
-}
-.weakness-icon {
-  background: #eef1e7;
-  padding: 8px 11px;
-  border-radius: 7px;
-  font-size: 20px;
-}
-.weakness p {
-  font-size: 11px;
-  color: #65725e;
-}
-.weakness > span:last-child {
-  margin-left: auto;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.weakness strong {
-  font-size: 13px;
 }
 footer {
   display: flex;
@@ -1179,7 +948,7 @@ tbody tr:hover {
 }
 @media (max-width: 1100px) {
   .layout {
-    grid-template-columns: 190px 1fr;
+    grid-template-columns: 190px minmax(0, 1fr);
   }
   aside {
     padding: 25px 12px;
@@ -1200,28 +969,6 @@ tbody tr:hover {
   .chess-layout {
     gap: 20px;
     grid-template-columns: minmax(280px, 1fr) minmax(250px, 1fr);
-  }
-  .hero {
-    padding: 25px;
-  }
-  .hero h2 {
-    font-size: 29px;
-  }
-  .hero-chess > span {
-    font-size: 170px;
-  }
-  .hero-chess:before {
-    width: 150px;
-    height: 180px;
-  }
-  .metrics {
-    gap: 9px;
-  }
-  .metric {
-    padding: 15px;
-  }
-  .metric small {
-    font-size: 10px;
   }
   .two-col {
     gap: 15px;
@@ -1305,27 +1052,11 @@ tbody tr:hover {
   .login-form {
     padding: 30px;
   }
-  .hero-chess {
-    width: 28%;
-  }
-  .hero-chess > span {
-    font-size: 150px;
-  }
-  .hero-chess:before {
-    width: 140px;
-    height: 160px;
-  }
-  .hero-caption {
-    font-size: 6px;
-  }
   .page-title h1 {
     font-size: 29px;
   }
   .page-title > .primary {
     font-size: 11px;
-  }
-  .metrics {
-    grid-template-columns: repeat(2, 1fr);
   }
   .repertoire-tabs {
     grid-template-columns: repeat(4, 1fr);
@@ -1347,51 +1078,8 @@ tbody tr:hover {
   .page-title p {
     font-size: 11px;
   }
-  .hero {
-    padding: 24px;
-    min-height: 290px;
-  }
-  .hero h2 {
-    font-size: 26px;
-    position: relative;
-    z-index: 1;
-  }
-  .hero-chess {
-    position: absolute;
-    right: -5px;
-    bottom: 0;
-    width: 150px;
-    opacity: 0.35;
-  }
-  .hero-chess:before {
-    display: none;
-  }
-  .hero-chess > span {
-    font-size: 150px;
-  }
-  .hero-caption {
-    display: none;
-  }
-  .hero p {
-    font-size: 10px;
-  }
-  .hero .eyebrow {
-    font-size: 8px;
-  }
-  .metrics {
-    gap: 9px;
-  }
-  .metric strong {
-    font-size: 31px;
-  }
-  .metric p {
-    font-size: 9px;
-  }
   .panel {
     padding: 20px;
-  }
-  .filters label {
-    min-width: 110px;
   }
   .square .piece {
     font-size: 10.2vw;
@@ -1411,18 +1099,6 @@ tbody tr:hover {
   }
   .opening-heading .badge {
     font-size: 8px;
-  }
-  .weakness {
-    gap: 10px;
-  }
-  .weakness > span:last-child {
-    font-size: 9px;
-  }
-  .weakness p {
-    font-size: 10px;
-  }
-  .weakness strong {
-    font-size: 12px;
   }
   .job {
     flex-wrap: wrap;
@@ -1505,7 +1181,7 @@ tbody tr:hover {
   --line: #46433e;
   --accent: #b4ce91;
 }
-[data-theme="dark"] :is(aside, .panel, .metric, .promotion) {
+[data-theme="dark"] :is(aside, .panel, .promotion) {
   background: #262522;
   border-color: var(--line);
 }
@@ -1532,9 +1208,6 @@ tbody tr:hover {
     .subtle,
     .page-title p,
     .empty p,
-    .metric p,
-    .metric small,
-    .metric small span,
     .eyebrow,
     header,
     .header-date,
@@ -1542,7 +1215,6 @@ tbody tr:hover {
     .sidebar-bottom,
     .sidebar-bottom p,
     .brand small,
-    .weakness p,
     footer,
     .job p,
     th,
@@ -1557,8 +1229,6 @@ tbody tr:hover {
     .login-form p,
     .login-form > small,
     .login-art p,
-    .hero p,
-    .hero-caption,
     .move-strip button small
   ) {
   color: #bcb9b3;
@@ -1571,13 +1241,11 @@ tbody tr:hover {
     .brand,
     nav button,
     .text-button,
-    .chart button,
-    .weakness,
     .explorer-moves button
   ) {
   background: transparent;
 }
-[data-theme="dark"] :is(.brand > span, .hero h2 em, .login-art h1 em) {
+[data-theme="dark"] :is(.brand > span, .login-art h1 em) {
   color: #b4ce91;
 }
 [data-theme="dark"]
@@ -1590,20 +1258,9 @@ tbody tr:hover {
   color: #f2f0eb;
   border-color: #94b779;
 }
-[data-theme="dark"] :is(.hero, .login-art) {
+[data-theme="dark"] .login-art {
   background: #282622;
   border-color: #46433e;
-}
-[data-theme="dark"] .hero-chess:before {
-  background: repeating-conic-gradient(#3a3832 0% 25%, #302e29 0% 50%) 0/70px
-    70px;
-}
-[data-theme="dark"] .hero-chess > span {
-  color: #a3bf8d;
-  text-shadow: 10px 13px 0 #1d1c19;
-}
-[data-theme="dark"] .hero button {
-  background: transparent;
 }
 [data-theme="dark"]
   :is(
@@ -1611,7 +1268,6 @@ tbody tr:hover {
     .notice,
     .job-banner,
     .eval-pair > div,
-    .weakness-icon,
     .frequency-bar
   ) {
   background: #38362f;
@@ -1625,9 +1281,6 @@ tbody tr:hover {
 }
 [data-theme="dark"] .primary:hover {
   background: #749c46;
-}
-[data-theme="dark"] .dark-panel {
-  background: #242320;
 }
 [data-theme="dark"] tbody tr:hover {
   background: #38352f;
@@ -1824,24 +1477,9 @@ tbody tr:hover {
 [data-theme="dark"] aside {
   background: #262522;
 }
-[data-theme="dark"] .hero h2 em,
 [data-theme="dark"] .login-art h1 em {
   color: #ddd9cc;
 }
-[data-theme="dark"] .hero-chess > span {
-  color: #a5a195;
-}
-[data-theme="dark"] .dark-panel :is(p, .eyebrow) {
-  color: #bcb9b3;
-}
-[data-theme="dark"] .dark-panel h2 em {
-  color: #ddd9cc;
-}
-[data-theme="dark"] .opening-pills span {
-  color: #d3d0c5;
-  border-color: #5b574f;
-}
-
 html {
   scrollbar-gutter: stable;
   overflow-anchor: none;
@@ -2156,16 +1794,8 @@ html {
 .review-explanation summary { cursor: pointer; color: var(--muted); }
 .review-explanation details p { margin-top: 10px; }
 
-.problem-splits { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px; margin: 24px 0; }
-.problem-group { padding: 16px 0; border-bottom: 1px solid var(--line); }
-.problem-group > div:first-child { display: flex; justify-content: space-between; gap: 12px; }
-.problem-group progress { width: 100%; height: 8px; accent-color: #9bbb73; margin: 12px 0 6px; }
-.problem-group small { display: block; color: var(--muted); line-height: 1.5; }
 .problem-examples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .problem-examples button { font-size: 12px; padding: 6px 8px; }
-@media(max-width: 1100px) { .problem-splits { grid-template-columns: 1fr; } }
-.problem-splits > section { max-height: 450px; overflow-y: auto; padding-right: 8px; scrollbar-gutter: stable; }
-.problem-splits > section > h3 { margin-top: 0; }
 
 .training-controls .form-row { grid-template-columns: minmax(220px, 1fr) minmax(250px, 1fr) 110px; flex-basis: 100%; }
 @media(max-width: 1000px) { .training-controls .form-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
@@ -2331,7 +1961,7 @@ html {
 @keyframes rush-arrow { from {opacity:0} to {opacity:1} }
 @media(prefers-reduced-motion:reduce) { .rush-enter,.board-correction {animation:none} }
 
-.mobile-nav, .mobile-board-links, .filter-toggle { display: none; }
+.mobile-nav, .mobile-board-links { display: none; }
 .auto-sync { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
 .auto-sync input { width:20px; height:20px; flex:none; accent-color:var(--green); margin:0; }
 
@@ -2367,7 +1997,7 @@ html {
   .mobile-menu button span { width:22px; font-size:20px; }
   .layout .mobile-menu > div > button:last-child { color:var(--muted); margin-top:8px; border-top:1px solid var(--line); font-size:14px; }
   body:has(.mobile-menu[open]) { overflow:hidden; }
-  main :is(.panel,.chess-layout,.two-col,.rush-layout,.metrics,.form-row,.filters) > * { min-width:0; }
+  main :is(.panel,.chess-layout,.two-col,.rush-layout,.form-row) > * { min-width:0; }
   .sync-status { padding:6px 12px; margin-bottom:16px; }
   .sync-heading button { min-height:40px; flex:none; }
   .sync-heading strong { font-size:12px; }
@@ -2376,10 +2006,6 @@ html {
   .branch-status { position:static; min-height:0; padding:12px; gap:12px; }
   .mobile-board-links { display:flex; gap:10px; margin-bottom:16px; }
   .mobile-board-links .primary { flex:1; }
-  .filter-toggle { display:block; margin:12px 0; }
-  .filters:not(.expanded) { display:none; }
-  .filters.expanded { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .filters label { font-size:12px; }
   .layout main :is(input:not([type="checkbox"],[type="radio"]),select,textarea), .login-form input {
     font-size:16px; max-width:100%; min-width:0; min-height:44px; width:100%;
   }
@@ -2394,8 +2020,7 @@ html {
   .page-title { margin-bottom:16px; }
   .panel { padding:16px; overflow-wrap:anywhere; }
   .panel h2, .opening-heading h2 { font-size:22px; }
-  .page-title p,.hero p,.subtle,.login-art p { font-size:13px; }
-  .metric p { font-size:11px; }
+  .page-title p,.subtle,.login-art p { font-size:13px; }
   .trainer-tab-body { height:auto; overflow:visible; }
   .trainer-tabs button { min-width:0; padding:9px 3px; }
   .training-controls .row { flex-wrap:wrap; }
@@ -2421,7 +2046,6 @@ html {
   .login-art,.login-form { padding:20px; }
   .login-art h1 { font-size:28px; margin-top:20px; }
   .login-form h2 { font-size:26px; }
-  .metrics .metric { padding:12px; }
   .layout main .thresholds { flex-wrap:wrap; }
   .thresholds label { flex:1 1 80px; }
 }

@@ -42,6 +42,7 @@ test("root redirects once and chess page serves a real application", async () =>
 });
 test("private API, authenticated PGN import, real Stockfish worker, review, export and deduplication", async () => {
   assert.equal((await request("/games")).status, 401);
+  assert.equal((await request("/opening-names")).status, 401);
   assert.equal((await request("/sync-status")).status, 401);
   assert.equal((await request("/login", { password: "wrong" })).status, 401);
   assert.equal(
@@ -129,7 +130,14 @@ test("review prioritizes recent games and keeps failed puzzles available", async
 });
 test("problem breakdown uses analyzed owner moves and preserves examples", async () => {
   const stats = (await request("/stats")).data;
+  const openings = (await request("/opening-names")).data;
+  assert.ok(openings.includes(one("SELECT opening FROM games LIMIT 1").opening));
+  const filtered = (await request("/stats?category=allowed-mate")).data;
   for (const dimension of ["color", "phase"]) {
+    assert.equal(filtered.breakdown[dimension].reduce((n:number, b:any)=>n+(b.motifs["allowed-mate"] || 0),0),filtered.mistakes);
+    for (const topic of stats.breakdown.tactics) {
+      assert.equal(stats.breakdown[dimension].reduce((n:number,b:any)=>n+(b.motifs[topic.key] || 0),0),topic.count);
+    }
     assert.equal(stats.breakdown[dimension].reduce((n: number, b: any) => n + b.analyzed, 0), stats.analyzed);
     assert.equal(stats.breakdown[dimension].reduce((n: number, b: any) => n + b.count, 0), stats.mistakes);
     for (const b of stats.breakdown[dimension]) assert.equal(b.rate, b.analyzed ? b.count * 100 / b.analyzed : 0);

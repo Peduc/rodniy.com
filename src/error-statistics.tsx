@@ -15,7 +15,7 @@ const advice: Record<string, string> = {
   endgame: "Сравните активность королей, проходные пешки и возможность перехода в пешечное окончание.",
 };
 
-export function ErrorStatistics({ filters, setFilters, navigate, onPractice }: any) {
+export function ErrorStatistics({ filters, navigate, onPractice }: any) {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -33,9 +33,6 @@ export function ErrorStatistics({ filters, setFilters, navigate, onPractice }: a
   const rate = data?.analyzed ? data.mistakes * 100 / data.analyzed : 0;
   return <div className="error-statistics">
     <div className="problem-toolbar">
-      <div className="review-tabs" aria-label="Цвет фигур">
-        {[["", "Оба цвета"], ["w", "За белых"], ["b", "За чёрных"]].map(([color, title]) => <button key={color} aria-pressed={(filters.color || "") === color} onClick={() => setFilters({ ...filters, color })}>{title}</button>)}
-      </div>
       <button onClick={() => setRefresh(refresh + 1)}>Обновить статистику</button>
     </div>
     {error ? <p role="alert" className="notice">{error}</p> : !data ? <p role="status" className="panel">Собираем статистику проанализированных партий…</p> : <>

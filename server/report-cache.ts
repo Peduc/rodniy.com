@@ -55,7 +55,7 @@ export function reportKey(kind: ReportKind, input: Record<string, unknown>) {
     kind +
     ":" +
     createHash("sha256")
-      .update(JSON.stringify([kind === "decisions" ? 2 : 1, params]))
+      .update(JSON.stringify([kind === "decisions" || kind === "stats" ? 2 : 1, params]))
       .digest("hex")
   );
 }

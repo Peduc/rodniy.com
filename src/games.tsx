@@ -4,16 +4,20 @@ import { useEffect, useState, useRef } from "react";
 import { Chess } from "chess.js";
 import { Board, MoveStrip } from "./Board";
 import { api, date, status } from "./api";
-import { PageTitle, Empty, Filters } from "./main";
+import { PageTitle, Empty } from "./main";
+import { Filters } from "./filters";
 import { playUci } from "../shared/chess";
 import { reviewGuide } from "../shared/review-guide";
 export function Games({ filters, setFilters, navigate, fail }: any) {
   const [data, setData] = useState<any>(null),
     [offset, setOffset] = useState(0);
   useEffect(() => {
+    let active = true;
+    setData(null);
     api("/games?" + new URLSearchParams({ ...filters, offset: String(offset) }))
-      .then(setData)
-      .catch(fail);
+      .then(rows => { if (active) setData(rows); })
+      .catch(error => { if (active) fail(error); });
+    return () => { active = false; };
   }, [JSON.stringify(filters), offset]);
   return (
     <>
@@ -404,12 +408,16 @@ export function GameDetail({ id, initialPly, navigate, fail }: any) {
     </>
   );
 }
-export function Review({ filters, setFilters, navigate, fail }: any) {
+export function Review({ filters: sharedFilters, setFilters: updateShared, practice, navigate, fail }: any) {
+  // Drilling one row from the overview should not narrow the original chart on return.
+  const [local, setLocal] = useState(practice?.filters);
+  const filters = local ?? sharedFilters;
+  const setFilters = local ? setLocal : updateShared;
   const activePuzzle = useRef("");
   const [saveStatus, setSaveStatus] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState("statistics");
-  const [tactic, setTactic] = useState("");
+  const [view, setView] = useState(practice ? "practice" : "statistics");
+  const [tactic, setTactic] = useState(practice?.tactic || "");
   const [items, setItems] = useState<any[]>([]),
     [index, setIndex] = useState(0),
     [message, setMessage] = useState(""),
@@ -486,7 +494,7 @@ export function Review({ filters, setFilters, navigate, fail }: any) {
       </div>
       <Filters value={filters} setValue={(next: any) => { setFilters(next); setTactic(""); }} />
       <div role="tabpanel" id="errors-stat-panel" aria-labelledby="errors-stat-tab" hidden={view !== "statistics"}>
-        {view === "statistics" && <ErrorStatistics filters={filters} setFilters={setFilters} navigate={navigate} onPractice={(selection: any) => {
+        {view === "statistics" && <ErrorStatistics filters={filters} navigate={navigate} onPractice={(selection: any) => {
           const { tactic: nextTactic = "", ...changes } = selection;
           setTactic(nextTactic); setFilters({ ...filters, ...changes }); setView("practice");
         }} />}

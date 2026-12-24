@@ -8,6 +8,8 @@ import { api, ApiError, date, status } from "./api";
 import { Games, Review, GameDetail } from "./games";
 import { Repertoire } from "./repertoire";
 import "./style.css";
+import { Overview } from "./overview";
+import "./overview.css";
 const tabs = [
   ["overview", "Обзор", "◫"],
   ["games", "Партии и анализ", "♙"],
@@ -277,7 +279,6 @@ function App() {
         {tab === "overview" && (
           <Overview
             navigate={navigate}
-            fail={fail}
             filters={filters}
             setFilters={setFilters}
           />
@@ -300,6 +301,7 @@ function App() {
           ))}
         {tab === "review" && (
           <Review
+            practice={target?.practice}
             filters={filters}
             setFilters={setFilters}
             navigate={navigate}
@@ -399,104 +401,6 @@ function App() {
     </div>
   );
 }
-export function Filters({
-  value,
-  setValue,
-}: {
-  value: any;
-  setValue: (x: any) => void;
-}) {
-  const update = (key: string, v: string) => setValue({ ...value, [key]: v });
-  const [expanded, setExpanded] = useState(false);
-  const count = Object.values(value).filter(Boolean).length;
-  return (
-    <>
-    <button className="filter-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-      Фильтры{count ? " · " + count : ""} {expanded ? "−" : "+"}
-    </button>
-    <div className={expanded ? "filters expanded" : "filters"}>
-      <label>
-        С даты
-        <input
-          type="date"
-          value={value.from || ""}
-          onChange={(e) => update("from", e.target.value)}
-        />
-      </label>
-      <label>
-        По дату
-        <input
-          type="date"
-          value={value.to || ""}
-          onChange={(e) => update("to", e.target.value)}
-        />
-      </label>
-      <label>
-        Контроль
-        <select
-          value={value.time || ""}
-          onChange={(e) => update("time", e.target.value)}
-        >
-          <option value="">Все контроли</option>
-          {["bullet", "blitz", "rapid", "daily", "other"].map((t) => (
-            <option key={t} value={t}>
-              {status[t]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Цвет
-        <select
-          value={value.color || ""}
-          onChange={(e) => update("color", e.target.value)}
-        >
-          <option value="">Оба цвета</option>
-          <option value="w">Белые</option>
-          <option value="b">Чёрные</option>
-        </select>
-      </label>
-      <label>
-        Стадия
-        <select
-          value={value.phase || ""}
-          onChange={(e) => update("phase", e.target.value)}
-        >
-          <option value="">Вся партия</option>
-          {["opening", "middlegame", "endgame"].map((t) => (
-            <option key={t} value={t}>
-              {status[t]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Дебют
-        <input
-          placeholder="Название или ECO"
-          value={value.opening || ""}
-          onChange={(e) => update("opening", e.target.value)}
-        />
-      </label>
-      <label>
-        Тип
-        <select
-          value={value.category || ""}
-          onChange={(e) => update("category", e.target.value)}
-        >
-          <option value="">Все ошибки</option>
-          <option value="evaluation-loss">Потеря оценки</option>
-          <option value="missed-mate">Упущенный мат</option>
-          <option value="allowed-mate">Допущенный мат</option>
-        </select>
-      </label>
-      <button className="text-button" onClick={() => setValue({})}>
-        Сбросить
-      </button>
-    </div>
-    </>
-  );
-}
 export function PageTitle({
   eyebrow,
   title,
@@ -535,233 +439,6 @@ export function Empty({
       <p>{children}</p>
       {action}
     </div>
-  );
-}
-function Overview({ navigate, fail, filters, setFilters }: any) {
-  const [data, setData] = useState<any>(null);
-  useEffect(() => {
-    api("/stats?" + new URLSearchParams(filters))
-      .then(setData)
-      .catch(fail);
-  }, [JSON.stringify(filters)]);
-  return (
-    <>
-      <PageTitle
-        eyebrow="ВИДЕТЬ БОЛЬШЕ. ИГРАТЬ ЛУЧШЕ."
-        title="Ваша игра в перспективе"
-        action={
-          <button className="primary" onClick={() => navigate("training")}>
-            Начать тренировку ↗
-          </button>
-        }
-      >
-        Прошлые решения становятся планом следующей победы.
-      </PageTitle>
-      <div className="hero">
-        <div>
-          <span className="eyebrow">НЕ ПРОСТО ЕЩЁ ОДНА ПАРТИЯ</span>
-          <h2>
-            Замечайте закономерности.
-            <br />
-            <em>Меняйте свою игру.</em>
-          </h2>
-          <p>
-            Разбор ваших партий и дебютный репертуар —<br />в одном пространстве
-            для спокойной практики.
-          </p>
-          <button onClick={() => navigate("games")}>
-            Перейти к партиям <span>→</span>
-          </button>
-        </div>
-        <div className="hero-chess" aria-hidden="true">
-          <span>♞</span>
-          <div className="hero-caption">01 / АНАЛИЗ → ПРАКТИКА</div>
-        </div>
-      </div>
-      <Filters value={filters} setValue={setFilters} />
-      <div className="metrics">
-        {[
-          [
-            "Партий в выборке",
-            data?.games ?? "—",
-            "Реальные импортированные партии",
-          ],
-          [
-            "Изучено позиций",
-            data?.analyzed ?? "—",
-            `Из ${data?.moves ?? 0} ваших ходов`,
-          ],
-          [
-            "Ошибок на 100 ходов",
-            data?.analyzed
-              ? ((100 * data.mistakes) / data.analyzed).toFixed(1)
-              : "—",
-            "Только проанализированные ходы",
-          ],
-          [
-            "Покрытие анализа",
-            data?.moves
-              ? Math.round((100 * data.analyzed) / data.moves) + "%"
-              : "—",
-            "Учитывайте перед сравнением",
-          ],
-        ].map(([title, value, note], i) => (
-          <button
-            className="metric"
-            key={title}
-            onClick={() => navigate(i === 2 ? "review" : "games")}
-          >
-            <small>
-              {title} <span>↗</span>
-            </small>
-            <strong>{value}</strong>
-            <p>{note}</p>
-          </button>
-        ))}
-      </div>
-      <div className="two-col">
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">ДИНАМИКА</span>
-              <h3>Решения со временем</h3>
-            </div>
-            <span className="badge">Ошибок / 100 ходов</span>
-          </div>
-          {data?.series.length ? (
-            <>
-              <div className="chart">
-                {data.series.map((m: any) => (
-                  <button
-                    title={`${m.month}: ${m.mistakes} ошибок, ${m.analyzed} ходов, покрытие ${Math.round(m.coverage * 100)}%`}
-                    key={m.month}
-                    onClick={() => {
-                      setFilters({
-                        ...filters,
-                        from: m.month + "-01",
-                        to: new Date(
-                          Number(m.month.slice(0, 4)),
-                          Number(m.month.slice(5, 7)),
-                          0,
-                          12,
-                        ).toLocaleDateString("sv-SE"),
-                      });
-                      navigate("review");
-                    }}
-                  >
-                    <span>{m.rate.toFixed(1)}</span>
-                    <i
-                      style={{
-                        height: Math.max(
-                          4,
-                          (m.rate /
-                            Math.max(
-                              ...data.series.map((x: any) => x.rate),
-                              1,
-                            )) *
-                            130,
-                        ),
-                      }}
-                    />
-                    <small>{m.month}</small>
-                  </button>
-                ))}
-              </div>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Месяц</th>
-                      <th>Партий</th>
-                      <th>Ошибок / тяжёлых</th>
-                      <th>Изучено ходов</th>
-                      <th>Покрытие</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.series.map((m: any) => (
-                      <tr key={m.month}>
-                        <td>{m.month}</td>
-                        <td>{m.games}</td>
-                        <td>
-                          {m.mistakes} / {m.severe}
-                        </td>
-                        <td>
-                          {m.analyzed} / {m.moves}
-                        </td>
-                        <td>{Math.round(m.coverage * 100)}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="subtle">
-                Нажмите на месяц, чтобы открыть позиции. Высота столбца —
-                частота ошибок, а не их число.
-              </p>
-            </>
-          ) : (
-            <Empty
-              title="Здесь появится ваша история"
-              action={
-                <button
-                  className="primary"
-                  onClick={() => navigate("settings")}
-                >
-                  Подключить Chess.com →
-                </button>
-              }
-            >
-              Импортируйте партии. Движок изучит их по порядку, от ранних к
-              новым.
-            </Empty>
-          )}
-        </section>
-        <section className="panel dark-panel">
-          <span className="eyebrow">ОСОЗНАННОЕ ПОВТОРЕНИЕ</span>
-          <h2>
-            Знать ход.
-            <br />
-            <em>Понимать идею.</em>
-          </h2>
-          <p>
-            Отдельные репертуары за белых и чёрных. Изучайте
-            планы и проверяйте себя на доске.
-          </p>
-          <div className="opening-pills">
-            <span>Понциани</span>
-            <span>Французская</span>
-            <span>Лондон</span>
-            <span>+5 дебютов</span>
-          </div>
-          <button onClick={() => navigate("repertoire")}>
-            Открыть репертуар →
-          </button>
-        </section>
-      </div>
-      <section className="panel problem-breakdown">
-        <h3>Где возникают проблемы</h3>
-        <p className="subtle">По уже проанализированным ходам. По мере завершения анализа распределение обновляется при открытии обзора.</p>
-        <div className="problem-splits">
-          {([['color', 'По цвету'], ['phase', 'По стадии партии'], ['tactics', 'Тактические мотивы']] as const).map(([dimension, title]) => (
-            <section key={dimension}>
-              <h3>{title}</h3>
-              {data?.breakdown?.[dimension]?.length ? data.breakdown[dimension].map((group: any) => {
-                const names: Record<string, string> = { w: 'Белыми', b: 'Чёрными', opening: 'Дебют', middlegame: 'Миттельшпиль', endgame: 'Эндшпиль' };
-                const percent = dimension === 'tactics' ? group.count * 100 / Math.max(1, data.mistakes) : group.rate;
-                return <div className="problem-group" key={group.key}>
-                  <div><strong>{names[group.key] || group.label || group.key}</strong><b>{group.count}</b></div>
-                  <progress max="100" value={percent} />
-                  <small>{percent.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}{dimension === 'tactics' ? '% проблемных позиций' : ` ошибки на 100 ходов · изучено ${group.analyzed} из ${group.total}`}</small>
-                  {group.examples.length > 0 && <div className="problem-examples">{group.examples.map((example: any, i: number) => <button key={`${example.gameId}:${example.ply}`} onClick={() => navigate('games', { gameId: example.gameId, ply: example.ply })}>Пример {i + 1} ↗</button>)}</div>}
-                </div>;
-              }) : <p className="subtle">Данные появятся после анализа.</p>}
-            </section>
-          ))}
-        </div>
-        <p className="subtle">Мотивы распознаются в первых шести полуходах вариантов Stockfish. Это найденные тактические признаки, а не доказанная причина ошибки. В одной позиции может быть несколько мотивов; нераспознанные показаны отдельно.</p>
-      </section>
-    </>
   );
 }
 function Settings({ value, jobs, refresh, fail }: any) {
