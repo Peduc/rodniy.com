@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { branchOverview, openingDecisions } from "../shared/decisions.ts";
-import { lessonOffset, lessonProgress, openingRoots, preparedStart } from "../shared/opening-map.ts";
+import { lessonOffset, lessonProgress, lessonSeries, openingRoots, preparedStart } from "../shared/opening-map.ts";
 import { repertoires } from "../shared/repertoires.ts";
 import { Chess } from "chess.js";
 import { positionKey, uci } from "../shared/chess.ts";
@@ -198,10 +198,10 @@ test("video lessons start at the demonstrated position and credit only its remai
     assert.equal(lessonOffset(lesson.id,color,line), start);
     const total = Math.ceil((moves.length-start)/2);
     assert.ok(total > 0);
-    if (lesson.id==="french") {
-      assert.ok(total<=8);
-      assert.equal(moves.length % 2, 0);
-    }
+    assert.equal(c.turn()===color, false, lesson.name);
+    assert.deepEqual(lessonSeries(line,color,start,8,null), {video:true,available:total,limit:total},lesson.name);
+    const challengeTotal = Math.ceil((moves.length-lesson.challenge.ply)/2);
+    assert.equal(lessonSeries(line,color,lesson.challenge.ply,8,null).limit,challengeTotal,lesson.name);
     const progress = lessonProgress(lesson.id,color,line,[]);
     assert.deepEqual(progress, {done:0,total,percent:0});
     if (lesson.id==="french") {
@@ -212,6 +212,22 @@ test("video lessons start at the demonstrated position and credit only its remai
       assert.equal(lessonProgress(lesson.id,color,line,[{...recall,line_id:"another"}]).done,0);
     }
   }
+});
+
+test("a shorter video series can continue to the end without changing ordinary training", () => {
+  const index = curriculum.findIndex(l => l.video && l.san.split(" ").length-l.video.start === 23);
+  const lesson = curriculum[index];
+  const line = {id:"course-v2-"+index, moves:lesson.san.split(" ")};
+  const start = lesson.video!.start;
+  const color = repertoires.find(r=>r.id===lesson.id)!.color;
+  assert.equal(lessonSeries(line,color,start,3,null).limit,12);
+  assert.equal(lessonSeries(line,color,start,3,10).limit,10);
+  // Ten answers played, the opponent replies first in the remaining segment.
+  assert.equal(lessonSeries(line,color,start+19,3,null).limit,2);
+  assert.equal(lessonSeries(line,color,start+20,3,null).limit,2);
+  assert.equal(lessonSeries(line,color,start+22,3,null).limit,1);
+  const normal = {id:"course-v2-0",moves:curriculum[0].san.split(" ")};
+  assert.equal(lessonSeries(normal,"w",0,3,10).limit,3);
 });
 
 test("Scotch Gambit theory extends the video course with distinct lines from move five", () => {

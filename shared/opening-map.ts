@@ -41,6 +41,19 @@ export function lessonOffset(id: string, color: string, lesson: { id: string; mo
   return courseEntry(lesson.id)?.video?.start ?? preparedStart(id, lesson.moves, color).length;
 }
 
+// Count only the player's turns from the actual entry point. "Play on" can
+// start one ply before the player's turn, when the opponent still has to reply.
+export function lessonSeries(
+  line: { id: string; moves: string[] }, color: string, start: number,
+  regularLength: number, videoLength: number | null,
+) {
+  const first = start % 2 === (color === "w" ? 0 : 1) ? start : start + 1;
+  const available = Math.max(0, Math.ceil((line.moves.length - first) / 2));
+  const video = !!courseEntry(line.id)?.video;
+  const limit = video ? Math.min(available, videoLength ?? available) : regularLength;
+  return { video, available, limit };
+}
+
 export function lessonProgress(id:string, color:string, lesson:{id:string;moves:string[]},
   recalled:{line_id:string;position:string;played:string}[]) {
   const start=lessonOffset(id,color,lesson);

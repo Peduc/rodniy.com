@@ -4,12 +4,12 @@ import { Decisions } from "./decisions";
 import { PersonalBranches, PlayButton } from "./personal-branches";
 import { VariationSearch } from "./variation-search";
 import { reviewGuide } from "../shared/review-guide";
-import { lessonOffset, lessonProgress, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
+import { lessonOffset, lessonProgress, lessonSeries, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
 import { openingCoverage } from "../shared/coverage";
 import { courseEntry } from "../shared/curriculum";
 import { frenchSources } from "../shared/french-defense";
 import { drawLesson, repertoireReply, continuationLine } from "../shared/training-choice";
-import { useMemo, useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Board, GradeKey, MoveSteps, MoveStrip } from "./Board";
 import { api, date } from "./api";
@@ -83,27 +83,40 @@ function chapterTime(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-function SeriesLength({ value, onChange }: { value:number; onChange:(n:number)=>void }) {
+function SeriesLength({ value, videoMoves, onChange }: {
+  value:number; videoMoves?:number; onChange:(n:number)=>void;
+}) {
   const [draft,setDraft] = useState(String(value));
+  useEffect(()=>setDraft(String(value)),[value]);
+  const min = videoMoves === undefined ? 2 : 1;
+  const max = videoMoves ?? 8;
+  const choices = Array.from({length:max-min+1},(_,i)=>min+i);
+  if (max <= 1) return <span className="subtle">В этой позиции один ваш ход.</span>;
+  const columns = Math.ceil(choices.length / Math.ceil(choices.length / 7));
   function choose(n:number) {
     setDraft(String(n));
     onChange(n);
   }
   function commit() {
-    if (/^[2-8]$/.test(draft)) choose(Number(draft));
+    const n = Number(draft);
+    if (/^[0-9]+$/.test(draft) && n >= min && n <= max) choose(n);
     else setDraft(String(value));
   }
   return <div>
     <label className="length-label">Ваших ходов в серии
-      <input type="text" inputMode="numeric" value={draft}
-        onFocus={e=>e.currentTarget.select()}
-        onChange={e=>setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault(); e.currentTarget.blur();}}}
-      />
+      <span className="length-value">
+        <input type="text" inputMode="numeric" value={draft}
+          onFocus={e=>e.currentTarget.select()}
+          onChange={e=>setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault(); e.currentTarget.blur();}}}
+        />
+        {videoMoves !== undefined && <span>из {videoMoves}</span>}
+      </span>
     </label>
-    <div className="length-options">
-      {[2,3,4,5,6,7,8].map(n=><button key={n} type="button" aria-pressed={value===n}
+    <div className="length-options" style={{gridTemplateColumns:`repeat(${columns}, minmax(0,1fr))`}}>
+      {choices.map(n=><button key={n} type="button" aria-pressed={value===n}
+        title={n===videoMoves ? "До конца линии" : undefined}
         onClick={()=>choose(n)}>{n}</button>)}
     </div>
   </div>;
@@ -149,14 +162,14 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     [mode, setMode] = useState("coach"),
     [movement, setMovement] = useState("auto"),
     [pendingReply, setPendingReply] = useState<{ path: string; uci: string } | null>(null),
-    [length, setLength] = useState(8),
+    [regularLength, setRegularLength] = useState(8),
+    [videoLength, setVideoLength] = useState<number | null>(null),
     [running, setRunning] = useState(false),
     [assisted, setAssisted] = useState(false),
     [hadHelp, setHadHelp] = useState(false),
     [busy, setBusy] = useState(false),
     [hint, setHint] = useState(false),
     [engineHint,setEngineHint]=useState<string>();
-  const limit = useRef(length);
   const [replySource,setReplySource] = useState("");
   const hintRequest=useRef(0);
   const mapPanel=useRef<HTMLElement>(null);
@@ -185,6 +198,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     resetFeedback();
     setBrowsingGroup(null);
     setTheoryStart(offset);
+    setVideoLength(null);
     setLineId(branch.id);
     setPath(branch.moves.slice(0,offset));
     setSideTab("theory");
@@ -347,6 +361,13 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     key = positionKey(fen),
     line = rep?.lines.find((l: any) => l.id === lineId),
     record = rep?.training.find((t: any) => t.position === key);
+  const lessonPlan = theory && !freeContinuation && line
+    ? lessonSeries(line,rep.color,theoryStart,regularLength,videoLength)
+    : null;
+  const length = lessonPlan?.limit ?? regularLength;
+  // The opponent and move checks can still be waiting when settings change.
+  const limit = useRef(length);
+  useLayoutEffect(() => { limit.current = length; }, [length]);
   useEffect(() => {
     setHint(false);
     setEngineHint(undefined);
@@ -464,7 +485,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }
   function changeLength(n:number) {
     limit.current = n;
-    setLength(n);
+    if (lessonPlan?.video) setVideoLength(n);
+    else setRegularLength(n);
     if (running && results.length >= n && !retry.current) {
       session.current++;
       setPendingReply(null);
@@ -862,10 +884,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         requestAnimationFrame(() => document.querySelector(training ? ".practice-toolbar" : "#repertoire-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       }} onTrain={(result: any) => launchPractice({ id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />}
   </>;
-  const available = theory && !freeContinuation && line
-    ? line.moves.slice(theoryStart).filter((_:string,i:number)=>(i+theoryStart)%2===(rep.color==="w"?0:1)).length
-    : length;
-  const visibleLength = Math.max(Math.min(length,available),results.length);
+  const visibleLength = Math.max(Math.min(length,lessonPlan?.available ?? length),results.length);
   const groups = lessonGroups(rep);
   const lessons = groups.flat();
   const activeGroup = theory ? Math.max(0,groups.findIndex(group=>group.some((l:any)=>l.id===lineId))) : 0;
@@ -1069,7 +1088,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 <option value="manual">Я сам</option>
               </select>
             </label>
-            <SeriesLength value={length} onChange={changeLength} />
+            <SeriesLength value={length} onChange={changeLength}
+              videoMoves={lessonPlan?.video ? lessonPlan.available : undefined} />
             <GradeKey />
           </div>
           {movement==="manual" && <p className="subtle">За соперника ходите по подсказке.</p>}
