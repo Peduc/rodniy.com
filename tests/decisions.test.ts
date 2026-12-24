@@ -176,20 +176,41 @@ test("every challenge begins on the player's turn in the opening or an explicit 
 
 test("video lessons start at the demonstrated position and credit only its remaining moves", () => {
   const videos = curriculum.filter(l=>l.video);
-  assert.equal(new Set(videos.map(l=>l.san)).size, 33);
+  assert.equal(new Set(videos.map(l=>l.san)).size, videos.length);
+  assert.equal(videos.filter(l=>l.id!=="french").length, 33);
+  const french = videos.filter(l=>l.id==="french");
+  assert.equal(curriculum.indexOf(french[0]), 66);
+  assert.equal(french.filter(l=>l.video?.id==="f0FIJePXmgk").length, 9);
+  assert.equal(french.filter(l=>l.video?.id==="EDcMkLKO4Pg").length, 10);
   for (const [i, lesson] of curriculum.entries()) {
     if (!lesson.video) continue;
     const {id, start, seconds} = lesson.video;
-    assert.equal(id, lesson.id==="ponziani" ? "zrY9eaBRnzs" : "QEYybZ8FYGE");
-    assert.ok(seconds > 0 && start > 0 && start <= lesson.challenge.ply && start % 2 === 0);
+    const color = repertoires.find(r=>r.id===lesson.id)!.color;
+    if (lesson.id==="french") {
+      assert.equal(color, "b");
+      assert.ok(["f0FIJePXmgk","EDcMkLKO4Pg"].includes(id));
+      assert.ok(seconds < (id==="f0FIJePXmgk" ? 1359 : 2142));
+    } else assert.equal(id, lesson.id==="ponziani" ? "zrY9eaBRnzs" : "QEYybZ8FYGE");
+    assert.ok(seconds > 0 && start > 0 && start <= lesson.challenge.ply && start % 2 === (color==="w"?0:1));
     const c = new Chess();
     const moves = lesson.san.split(" ").map(m=>uci(c.move(m)));
     const line = {id: "course-v2-"+i, moves};
-    assert.equal(lessonOffset(lesson.id,"w",line), start);
+    assert.equal(lessonOffset(lesson.id,color,line), start);
     const total = Math.ceil((moves.length-start)/2);
     assert.ok(total > 0);
-    const progress = lessonProgress(lesson.id,"w",line,[]);
+    if (lesson.id==="french") {
+      assert.ok(total<=8);
+      assert.equal(moves.length % 2, 0);
+    }
+    const progress = lessonProgress(lesson.id,color,line,[]);
     assert.deepEqual(progress, {done:0,total,percent:0});
+    if (lesson.id==="french") {
+      const position = new Chess();
+      for (const san of lesson.san.split(" ").slice(0,start)) position.move(san);
+      const recall = {line_id:line.id, position:positionKey(position.fen()), played:moves[start]};
+      assert.equal(lessonProgress(lesson.id,color,line,[recall]).done,1);
+      assert.equal(lessonProgress(lesson.id,color,line,[{...recall,line_id:"another"}]).done,0);
+    }
   }
 });
 

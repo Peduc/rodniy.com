@@ -7,6 +7,7 @@ import { reviewGuide } from "../shared/review-guide";
 import { lessonOffset, lessonProgress, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
 import { openingCoverage } from "../shared/coverage";
 import { courseEntry } from "../shared/curriculum";
+import { frenchSources } from "../shared/french-defense";
 import { drawLesson, repertoireReply, continuationLine } from "../shared/training-choice";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -46,16 +47,28 @@ function sans(moves: string[]) {
 }
 function lessonGroups(rep:any) {
   const all = rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
+  if (rep.id === "french") {
+    return [undefined, ...frenchSources.map(s=>s.id)].map(source =>
+      all.filter((l:any) => courseEntry(l.id)?.video?.id === source)
+    ).filter(group => group.length);
+  }
   if (rep.id !== "scotch-gambit") return [all];
   return [false, true].map(video =>
     all.filter((l:any) => !!courseEntry(l.id)?.video === video)
   ).filter(group => group.length);
 }
 
+function lessonGroupLabel(repId:string, lines:{id:string}[]) {
+  const video = courseEntry(lines[0]?.id)?.video;
+  if (!video) return repId === "french" ? "База" : "Основные линии";
+  return frenchSources.find(s=>s.id===video.id)?.label ?? "Из видео";
+}
+
 function mixedLesson(rep:any, group=0) {
   const lines=lessonGroups(rep)[group];
   if(!lines?.length) return rep.lines[0];
-  const key="lesson-cycle:"+rep.id+(group ? ":video" : "");
+  const source = rep.id==="french" ? courseEntry(lines[0].id)?.video?.id : "video";
+  const key="lesson-cycle:"+rep.id+(group ? ":"+source : "");
   let recent:string[]=[];
   try {
     const stored=JSON.parse(localStorage.getItem(key)||"[]");
@@ -855,12 +868,13 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const visibleLength = Math.max(Math.min(length,available),results.length);
   const groups = lessonGroups(rep);
   const lessons = groups.flat();
-  const activeGroup = groups.length > 1 && theory && courseEntry(lineId)?.video ? 1 : 0;
+  const activeGroup = theory ? Math.max(0,groups.findIndex(group=>group.some((l:any)=>l.id===lineId))) : 0;
   const series = groups[activeGroup] ?? [];
-  const shownGroup = groups.length > 1 ? browsingGroup ?? activeGroup : 0;
+  const shownGroup = browsingGroup !== null && groups[browsingGroup] ? browsingGroup : activeGroup;
   const shownLessons = groups[shownGroup] ?? [];
-  const firstVideo=groups.length === 1 && lessons.find((l:any)=>courseEntry(l.id)?.video);
+  const firstVideo=rep.id==="ponziani" && lessons.find((l:any)=>courseEntry(l.id)?.video);
   const lessonInfo=theory && !freeContinuation ? courseEntry(lineId) : undefined;
+  const videoAuthor=frenchSources.find(s=>s.id===lessonInfo?.video?.id)?.author ?? "Игоря Смирнова";
   const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && series.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
     line.moves.length > path.length + Number(at(path).turn()!==rep.color) && path.every((m,i)=>m===line.moves[i]);
@@ -1025,7 +1039,11 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </label>}
             {theory && !freeContinuation ? <label>Учебная линия
               <select value={lineId} onChange={e=>playTheory(lessons.find((l:any)=>l.id===e.target.value))}>
-                {lessons.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}
+                {groups.map(group=>{
+                  const options=group.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>);
+                  const label=lessonGroupLabel(rep.id,group);
+                  return groups.length===1 ? options : <optgroup key={label} label={label}>{options}</optgroup>;
+                })}
               </select>
             </label> : <label>
               Как выбираем продолжение
@@ -1228,7 +1246,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             {lessonInfo && <div className="lesson-focus">
               {lessonInfo.video && <a className="lesson-video" target="_blank" rel="noopener noreferrer"
                 href={`https://youtu.be/${lessonInfo.video.id}?t=${lessonInfo.video.seconds}`}>
-                Разбор Игоря Смирнова · {chapterTime(lessonInfo.video.seconds)} ↗
+                Разбор {videoAuthor} · {chapterTime(lessonInfo.video.seconds)} ↗
               </a>}
               <div><strong>Долгосрочная цель</strong><p>{lessonInfo.goal}</p></div>
               <div><strong>План</strong><p>{lessonInfo.idea}</p></div>
@@ -1243,7 +1261,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </div>
             {groups.length > 1 && <div className="lesson-groups" role="group" aria-label="Источник учебных линий">
               {groups.map((group,i)=><button key={i} aria-pressed={i===shownGroup}
-                onClick={()=>setBrowsingGroup(i)}>{i===0?"Основные линии":"Из видео"} · {group.length}</button>)}
+                onClick={()=>setBrowsingGroup(i)}>{lessonGroupLabel(rep.id,group)} · {group.length}</button>)}
             </div>}
             {shownLessons.map((lesson:any)=><div key={lesson.id}>
               {lesson===firstVideo && <h4 className="lesson-source">Из видео Игоря Смирнова</h4>}

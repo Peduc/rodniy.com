@@ -1,4 +1,5 @@
 // Original editorial practice continuations, not an exhaustive opening repertoire.
+import { frenchDefense } from "./french-defense.ts";
 import { scotchGambit } from "./scotch-gambit.ts";
 import { videoLessons } from "./video-lessons.ts";
 
@@ -200,6 +201,7 @@ export const curriculum: Lesson[] = [
   },
   ...videoLessons,
   ...scotchGambit,
+  ...frenchDefense,
 ];
 
 export function courseEntry(id?: string) {
