@@ -11,21 +11,39 @@ export function registerLedger(app: Express, api: Router) {
 <body><main><form hidden><h1>Сверка</h1><p>Используйте пароль шахматного тренажёра на rodniy.com.</p><label>Пароль владельца<input required type="password" autocomplete="current-password"></label><button>Войти</button></form><p role="status">Проверяем вход…</p></main><script src="/tricount/start.js"></script></body></html>`);
   });
   app.get("/tricount/start.js", (_req, res) => {
-    res.type("application/javascript").send(`(async()=>{
+    res.set("Cache-Control","no-store").type("application/javascript").send(`(async()=>{
 const form=document.querySelector('form'),msg=document.querySelector('[role=status]');
 async function openLedger(){
- const r=await fetch('/chess/api/ledger/ui',{cache:'no-store'});
+ const controller=new AbortController();
+ const deadline=setTimeout(()=>controller.abort(),12000);
+ let r,html;
+ try{
+  r=await fetch('/chess/api/ledger/ui',{cache:'no-store',signal:controller.signal});
+  html=await r.text();
+ }finally{clearTimeout(deadline)}
  if(r.status===401){form.hidden=false;msg.textContent='';return}
  if(!r.ok)throw Error();
- const page=new DOMParser().parseFromString(await r.text(),'text/html');
+ const page=new DOMParser().parseFromString(html,'text/html');
  page.querySelectorAll('script').forEach(s=>s.remove());
  document.head.replaceChildren(...page.head.childNodes);
  document.body.replaceChildren(...page.body.childNodes);
- for(const path of ['excel.js','app.js']){
-  await new Promise((ok,no)=>{const script=document.createElement('script');script.src='/chess/api/ledger/'+path;script.onload=ok;script.onerror=no;document.body.append(script)});
+ const lazyExcel=document.querySelector('[data-lazy-excel]');
+ for(const path of (lazyExcel?['app.js']:['excel.js','app.js'])){
+  await new Promise((ok,no)=>{
+   const script=document.createElement('script');
+   const timer=setTimeout(()=>{script.remove();no(Error())},12000);
+   script.src='/chess/api/ledger/'+path;
+   script.onload=()=>{clearTimeout(timer);ok()};
+   script.onerror=()=>{clearTimeout(timer);no(Error())};
+   document.body.append(script);
+  });
  }
 }
-function error(){const p=document.createElement('p');p.textContent='Не удалось открыть Сверку. Обновите страницу.';document.body.append(p)}
+function error(){
+ const p=document.querySelector('#loadstate')||document.querySelector('[role=status]')||document.body.appendChild(document.createElement('p'));
+ p.hidden=false;p.textContent='Не удалось загрузить Сверку. ';
+ const retry=document.createElement('button');retry.textContent='Повторить';retry.onclick=()=>location.reload();p.append(retry)
+}
 form.onsubmit=async e=>{
  e.preventDefault();form.querySelector('button').disabled=true;
  try{
@@ -52,7 +70,7 @@ try{await openLedger()}catch{error()}
       const host = new URL(cfg.origin);
       if (host.protocol !== "https:" || !host.hostname.endsWith(".chatgpt.site") || !cfg.access || !cfg.key) throw Error();
       const up = await fetch(host.origin + (action==="ui"?"/":"/"+action), {
-        method:req.method, redirect:"error", signal:AbortSignal.timeout(100000),
+        method:req.method, redirect:"error", signal:AbortSignal.timeout(read?12000:action==="history"?18000:100000),
         headers:{"OAI-Sites-Authorization":"Bearer "+cfg.access,"X-Ledger-Service":cfg.key,
           ...(!read?{"Content-Type":"application/json","Origin":host.origin}:{})},
         body:read?undefined:JSON.stringify(req.body)
