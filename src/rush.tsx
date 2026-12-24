@@ -313,46 +313,6 @@ export function OpeningRush() {
         <span className="rush-score">
           Сессия <strong>{score}/{total}</strong>
         </span>
-        <button
-          className="practice-light"
-          title="Подсветить фигуру"
-          aria-label="Подсветить фигуру"
-          aria-pressed={hint}
-          disabled={phase !== "playing" && phase !== "wrong"}
-          onClick={() => {
-            setHint(!hint);
-            assisted.current = true;
-          }}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="21"
-            height="21"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M9 16c0-3-3.5-3.5-3.5-8a6.5 6.5 0 0 1 13 0C18.5 12.5 15 13 15 16Z"
-              fill={hint ? "currentColor" : "none"}
-            />
-            <path d="M9.5 19h5M11 22h2" />
-          </svg>
-        </button>
-        <button
-          className="practice-gear"
-          title="Настройки раша"
-          aria-label="Настройки раша"
-          aria-haspopup="dialog"
-          onClick={() => {
-            settings.current?.querySelector("form")?.reset();
-            settings.current?.showModal();
-          }}
-        >
-          ⚙︎
-        </button>
       </div>
       <dialog
         className="panel practice-settings"
@@ -422,19 +382,34 @@ export function OpeningRush() {
       {card && (
         <div className="rush-layout">
           <div className="rush-board-wrap">
-            <div className="rush-board-caption">
-              <span>
-                {card.group.color === "w" ? "За белых" : "За чёрных"} · ход{" "}
-                {new Chess(fen).moveNumber()}
-              </span>
-              <span>Верно {results.filter(earnsPoint).length}/{roundLimit.current}</span>
-              <MoveSteps
-                limit={roundLimit.current}
-                results={results}
-              />
-            </div>
             <Board
               key={serial}
+              tools={{
+                caption: (
+                  <div className="rush-board-caption">
+                    <span>
+                      {card.group.color === "w" ? "За белых" : "За чёрных"} · ход{" "}
+                      {new Chess(fen).moveNumber()}
+                    </span>
+                    <span><span className="rush-correct">Верно </span>{results.filter(earnsPoint).length}/{roundLimit.current}</span>
+                    <MoveSteps
+                      limit={roundLimit.current}
+                      results={results}
+                    />
+                  </div>
+                ),
+                hint,
+                hintDisabled: phase !== "playing" && phase !== "wrong",
+                onHint: () => {
+                  setHint(!hint);
+                  assisted.current = true;
+                },
+                settingsLabel: "Настройки раша",
+                onSettings: () => {
+                  settings.current?.querySelector("form")?.reset();
+                  settings.current?.showModal();
+                },
+              }}
               fen={fen}
               orientation={card.group.color}
               last={last}

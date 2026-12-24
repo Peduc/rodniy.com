@@ -32,12 +32,57 @@ export function MoveSteps({ limit, results }: { limit: number; results: Grade[] 
   );
 }
 
+type BoardTools = {
+  caption: React.ReactNode;
+  hint: boolean;
+  hintDisabled?: boolean;
+  onHint: () => void;
+  settingsLabel: string;
+  onSettings: () => void;
+};
+
+function BoardActions({ hint, hintDisabled, onHint, settingsLabel, onSettings }: BoardTools) {
+  return (
+    <div className="board-actions" role="group" aria-label="Действия на доске">
+      <button
+        type="button"
+        className="practice-light"
+        aria-label="Подсветить фигуру"
+        title={hint ? "Скрыть подсказку" : "Подсветить фигуру"}
+        aria-pressed={hint}
+        disabled={hintDisabled}
+        onClick={onHint}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 16c0-3-3.5-3.5-3.5-8a6.5 6.5 0 0 1 13 0C18.5 12.5 15 13 15 16Z"
+            fill={hint ? "currentColor" : "none"} />
+          <path d="M9.5 19h5M11 22h2" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="practice-gear"
+        title={settingsLabel}
+        aria-label={settingsLabel}
+        aria-haspopup="dialog"
+        onClick={onSettings}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m10 2-.5 2.4-2 .9-2.1-1.2-2.8 4.8 2 1.6v3l-2 1.6 2.8 4.8 2.1-1.2 2 .9L10 22h4l.5-2.4 2-.9 2.1 1.2 2.8-4.8-2-1.6v-3l2-1.6-2.8-4.8-2.1 1.2-2-.9L14 2Z" />
+          <circle cx="12" cy="12" r="3.3" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 export function Board({
   fen,
   orientation = "w",
   onMove,
   last,
   hintFrom,
+  tools,
   correction,
   feedback,
   disabled = false,
@@ -47,6 +92,7 @@ export function Board({
   onMove?: (m: string) => void;
   last?: string;
   hintFrom?: string;
+  tools?: BoardTools;
   correction?: string;
   feedback?: {id:number;grade:Grade} | null;
   disabled?: boolean;
@@ -159,20 +205,29 @@ export function Board({
   return (
     <div className="board-shell">
       {onMove && (
-        <button
-          type="button"
-          className="sound-toggle"
-          aria-pressed={sound}
-          onClick={() => {
-            unlockMoveAudio();
-            setSound(!sound);
-            try {
-              localStorage.setItem("chess-sound", sound ? "off" : "on");
-            } catch {}
-          }}
-        >
-          {sound ? "♪ Звук включён" : "♪ Звук выключен"}
-        </button>
+        <div className="board-head">
+          {tools?.caption}
+          <button
+            type="button"
+            className="sound-toggle"
+            aria-label="Звук ходов"
+            title={sound ? "Выключить звук" : "Включить звук"}
+            aria-pressed={sound}
+            onClick={() => {
+              unlockMoveAudio();
+              setSound(!sound);
+              try {
+                localStorage.setItem("chess-sound", sound ? "off" : "on");
+              } catch {}
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 9h4l5-4v14l-5-4H3Z" />
+              <path d={sound ? "M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" : "m16 10 5 5m0-5-5 5"} />
+            </svg>
+          </button>
+          {tools && <BoardActions {...tools} />}
+        </div>
       )}
       <div
         ref={boardRef}

@@ -1679,11 +1679,6 @@ html {
   color: var(--muted);
 }
 
-.sound-toggle {
-  font-size: 11px;
-  margin: 0 0 8px;
-  padding: 6px 10px;
-}
 .branch-status {
   position: sticky;
   top: 0;
@@ -1896,15 +1891,12 @@ html {
 .rush-page > header { height:50px; margin-bottom:8px; }
 .rush-title { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
 .rush-title h1 { margin:0 auto 0 0; font-size:24px; }
-.rush-title button { display:grid; place-items:center; width:44px; height:44px; padding:0; }
-.rush-title .practice-gear { font-size:23px; }
 .rush-score { font-size:13px; font-variant-numeric:tabular-nums; }
 .rush-score strong { font-size:18px; margin:0 6px; }
 .rush-layout { display:grid; grid-template-columns:minmax(0,min(54%,660px,100dvh - 185px)) minmax(0,1fr); gap:20px; align-items:start; }
 .rush-board-wrap { position:sticky; top:6px; z-index:6; background:#f6f6f1; }
 [data-theme="dark"] .rush-board-wrap { background:#302e2b; }
-.rush-board-caption { display:flex; align-items:center; justify-content:space-between; padding-left:118px; height:44px; margin-bottom:6px; font-size:13px; }
-.rush-board-wrap .sound-toggle { position:absolute; top:-50px; left:0; height:44px; }
+.rush-board-caption { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; font-size:13px; }
 .rush-steps { display:flex; gap:4px; }
 .rush-steps i { width:clamp(12px,2vw,25px); height:6px; border-radius:4px; background:#8886; }
 .rush-steps [data-grade="best"] { background:#86b751; }
@@ -1940,8 +1932,7 @@ html {
   .rush-score strong { font-size:14px; margin:0; }
   .rush-layout { grid-template-columns:minmax(0,1fr); gap:10px; }
   .rush-board-wrap { top:0; padding-bottom:6px; }
-  .rush-board-wrap .board-shell, .rush-board-caption { width:min(100%,660px,calc(100dvh - 255px - env(safe-area-inset-bottom))); margin-inline:auto; }
-  .rush-board-caption { font-size:11px; padding-left:116px; }
+  .rush-board-wrap .board-shell { width:min(100%,660px,calc(100dvh - 255px - env(safe-area-inset-bottom))); margin-inline:auto; }
   .rush-opening-list > div { grid-template-columns:22px minmax(0,1fr) 60px; }
   .rush-opening-list progress { display:none; }
   .rush-card-actions { gap:6px; font-size:13px; }
@@ -1950,9 +1941,7 @@ html {
   .rush-page > header { display:none; }
   .rush-layout { grid-template-columns:minmax(0,min(47%,100dvh - 144px)) minmax(0,1fr); }
   .rush-board-wrap .board-shell { width:100%; }
-  .rush-board-caption { display:none; }
-  .rush-board-wrap .sound-toggle { left:0; top:-48px; }
-  .rush-page .rush-title h1 { margin-left:115px; }
+  .rush-board-wrap .board-head { justify-content:center; }
   .rush-page .rush-title { margin:0 0 4px; }
 }
 .rush-enter { animation:rush-enter .28s ease-out both; }
@@ -2057,7 +2046,6 @@ html {
 .practice-toolbar { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
 .practice-toolbar > select { flex:1; min-width:0; margin:0; height:44px; font-weight:650; }
 .practice-toolbar > button { height:44px; padding:0 16px; }
-.practice-toolbar .practice-gear { width:44px; flex:none; padding:0; font-size:24px; }
 dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh; color:inherit; }
 .practice-settings::backdrop { background:#0009; }
 .practice-settings .form-row { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:14px 0; }
@@ -2068,8 +2056,7 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
 .practice-page .trainer-sidebar { padding:16px; margin-bottom:12px; }
 .practice-page .branch-status { position:static; margin:0 0 12px; min-height:0; padding:0 0 14px; border:0; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; background:none; gap:12px; }
 .practice-page .branch-status > div { min-width:0; overflow-wrap:anywhere; }
-.practice-page .board-top { align-items:center; height:40px; margin:0 0 6px; padding-left:124px; gap:4px; }
-.practice-page .board-shell .sound-toggle { position:absolute; top:-46px; left:0; height:40px; padding:0 7px; }
+.practice-page .board-top { align-items:center; min-height:40px; gap:4px; }
 .practice-page .board-controls { margin:10px 0; }
 .practice-page .board-hint-actions { gap:6px; margin:8px 0; }
 .practice-page .board-hint-actions button { padding:9px 12px; }
@@ -2111,7 +2098,6 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
   .practice-page .trainer-column > :is(.personal-branches,.variation-search) { width:100%; order:3; margin:0; }
   .practice-page .chess-layout > section:first-child > :is(section,.notice:not([role])) { order:4; }
   .practice-page .trainer-tab-body { max-height:48dvh; overflow:auto; }
-  .practice-page .board-shell .sound-toggle { top:-52px; }
   .panel .line-play { width:44px; }
 }
 
@@ -2136,9 +2122,6 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
   .practice-page .board-top .stockfish-feedback { font-size:11px; }
   .practice-page .board-controls button { padding-inline:8px; }
 }
-.practice-toolbar .practice-light { display:grid; place-items:center; width:44px; flex:none; padding:0; }
-:is(.practice-toolbar,.rush-title) .practice-light[aria-pressed="true"] { color:#916200; background:#ffefc2; border-color:#e0b440; }
-[data-theme="dark"] :is(.practice-toolbar,.rush-title) .practice-light[aria-pressed="true"] { color:#ffdc77; background:#514528; border-color:#aa8733; }
 .practice-page .board-hint-actions:empty { display:none; }
 @media(max-width:850px){
   .practice-page .chess-layout > section:first-child > .board-opening-map {order:2;}
@@ -2326,14 +2309,9 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
 .practice-page .board-top .stockfish-feedback { min-width:0; line-height:16px; }
 .practice-page .board-top { align-content:stretch; }
 @media(max-width:1100px), (max-height:680px) {
-  .practice-page .board-top { height:52px; grid-template-rows:16px 32px; }
-  .practice-page .board-shell .sound-toggle { top:-58px; }
+  .practice-page .board-top { min-height:52px; grid-template-rows:16px minmax(32px,auto); }
   .practice-page .stockfish-feedback { font-size:11px; }
 }
-@media(max-width:850px) {
-  .practice-page .board-shell .sound-toggle { top:-64px; }
-}
-
 .practice-settings .form-row label { margin:0; min-width:0; }
 .practice-settings .form-row select { width:100%; text-overflow:ellipsis; padding-right:30px; }
 .practice-settings .length-label { flex-direction:row; }
@@ -2432,4 +2410,100 @@ main:has(.library-controls) .page-title .eyebrow { display:none; }
   .branch-grid .branch-name span { width:6px; }
   .branch-grid.branch-labels { font-size:10px; }
   .branch-grid button.branch-name { white-space:nowrap; }
+}
+
+/* Keep the board and its tools in one hover target, clear of every square. */
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.board-head > :is(.board-top, .rush-board-caption) {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px 0 0;
+}
+.board-actions {
+  display: flex;
+  gap: 4px;
+}
+.board-head button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  outline-offset: -2px;
+}
+.board-head svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.board-head .sound-toggle {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.board-head .sound-toggle:hover { background: #8882; }
+.board-head .practice-light[aria-pressed="true"] { color:#916200; background:#ffefc2; border-color:#e0b440; }
+[data-theme="dark"] .board-head .practice-light[aria-pressed="true"] { color:#ffdc77; background:#514528; border-color:#aa8733; }
+
+@media (min-width: 1101px) {
+  .practice-page .chess-layout, .rush-layout, #errors-practice-panel .chess-layout {
+    column-gap: 56px;
+  }
+  .board-actions {
+    position: absolute;
+    inset: 0 auto 0 100%;
+    width: 56px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .board-actions {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
+  .board-shell:is(:hover, :has(:focus-visible)) .board-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (any-pointer: coarse) {
+  .board-actions { opacity: 1; pointer-events: auto; }
+  .board-head button { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-actions { transition: none; }
+}
+@media (max-width: 1100px) {
+  .rush-board-caption {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 6px;
+    font-size: 12px;
+  }
+  .rush-board-caption .rush-steps { grid-column: 1 / -1; }
+  .rush-board-caption .rush-steps i { flex: 1; }
+  #errors-practice-panel .board-top { flex-direction: column; gap: 3px; }
+}
+@media (max-width: 850px) and (orientation: landscape) {
+  .rush-board-caption { display: none; }
+}
+@media (max-width: 420px) {
+  .board-head, .board-actions { gap: 2px; }
+  .rush-board-caption { font-size: 11px; }
+}
+@media (max-width: 360px) {
+  .rush-board-caption .rush-correct { display: none; }
 }

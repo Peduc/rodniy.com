@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState } from "react";
 import { api, status } from "./api";
 
 export type GameFilters = Partial<
@@ -44,7 +44,11 @@ const choices = (map: Record<string, string>) =>
     </option>
   ));
 
-export function Filters({ value, setValue }: { value: GameFilters; setValue: (next: GameFilters) => void }) {
+export function Filters({ value, setValue, ref }: {
+  value: GameFilters;
+  setValue: (next: GameFilters) => void;
+  ref?: React.Ref<{ open: () => void }>;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<GameFilters>({});
   const [openings, setOpenings] = useState<string[]>();
@@ -68,6 +72,7 @@ export function Filters({ value, setValue }: { value: GameFilters; setValue: (ne
     ["category", categories[value.category as keyof typeof categories]],
   ];
   const active = Object.values(value).some(Boolean);
+  useImperativeHandle(ref, () => ({ open }));
   function open() {
     setDraft(value);
     dialog.current?.showModal();

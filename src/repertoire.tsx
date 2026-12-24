@@ -941,14 +941,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             ? <button disabled={busy && at(path).turn()===rep.color} onClick={() => explore()}>Ⅱ Пауза</button>
             : paused ? <button className="primary" onClick={returnToSeries}>К серии</button>
             : <button className="primary" disabled={finding || busy || !line || rep.id !== selected} onClick={start} title="Начать тренировку">▶ Старт</button>}
-          <button className="practice-light" title="Подсветить фигуру" aria-label="Подсветить фигуру" aria-pressed={hint}
-            disabled={busy || finding || rep.id!==selected || at(path).turn()!==rep.color || at(path).isGameOver()} onClick={showHint}>
-            <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" aria-hidden="true">
-              <path d="M9 16c0-3-3.5-3.5-3.5-8a6.5 6.5 0 0 1 13 0C18.5 12.5 15 13 15 16Z" fill={hint?"currentColor":"none"}/>
-              <path d="M9.5 19h5M11 22h2"/>
-            </svg>
-          </button>
-          <button className="practice-gear" aria-label="Настройки тренировки" title="Настройки тренировки" aria-haspopup="dialog" onClick={() => settingsDialog.current?.showModal()}>⚙︎</button>
           <dialog ref={settingsDialog} className="panel practice-settings" aria-labelledby="practice-title">
             <div className="panel-heading">
               <h3 id="practice-title">Настройки тренировки</h3>
@@ -1057,24 +1049,33 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       </div></>}
       {training && <div className="chess-layout" id="repertoire-board">
         <section>
-          <div className="board-top">
-            <div className="practice-progress"><MoveSteps limit={visibleLength} results={results} />
-              <b>{results.filter(earnsPoint).length}/{visibleLength}</b>
-            </div>
-            {feedback ? <span role="status" className="stockfish-feedback" data-grade={feedback.grade}>{feedback.text}</span> : <>
-            <span>
-              {finding ? "Ищем развилки…" : training
-                ? running
-                  ? freeContinuation ? "Разбор с компьютером" : "Тренировка идёт"
-                  : exploring ? "Ручной разбор" : path.length && path.join(" ") === entryPath.join(" ") ? "Стартовая позиция" : "Готовы к практике?"
-                : "Исследование позиции"}
-            </span>
-            <span className={"training-state " + state(record)}>
-              {labels[state(record)]}
-            </span>
-            </>}
-          </div>
           <Board
+            tools={{
+              caption: (
+                <div className="board-top">
+                  <div className="practice-progress"><MoveSteps limit={visibleLength} results={results} />
+                    <b>{results.filter(earnsPoint).length}/{visibleLength}</b>
+                  </div>
+                  {feedback ? <span role="status" className="stockfish-feedback" data-grade={feedback.grade}>{feedback.text}</span> : <>
+                  <span>
+                    {finding ? "Ищем развилки…" : training
+                      ? running
+                        ? freeContinuation ? "Разбор с компьютером" : "Тренировка идёт"
+                        : exploring ? "Ручной разбор" : path.length && path.join(" ") === entryPath.join(" ") ? "Стартовая позиция" : "Готовы к практике?"
+                      : "Исследование позиции"}
+                  </span>
+                  <span className={"training-state " + state(record)}>
+                    {labels[state(record)]}
+                  </span>
+                  </>}
+                </div>
+              ),
+              hint,
+              hintDisabled: busy || finding || rep.id !== selected || at(path).turn() !== rep.color || at(path).isGameOver(),
+              onHint: showHint,
+              settingsLabel: "Настройки тренировки",
+              onSettings: () => settingsDialog.current?.showModal(),
+            }}
             feedback={feedback}
             fen={fen}
             orientation={rep.color}
@@ -1125,8 +1126,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               <button disabled={rep.id !== selected || at(path).isGameOver()} onClick={resumeComputer}>{paused?"Новая серия с компьютером":"Включить компьютер"}</button>
               <button disabled={!path.length} onClick={saveLine}>Сохранить ветку</button>
             </>}
-            {!training && <button disabled={busy || at(path).turn() !== rep.color || at(path).isGameOver()} onClick={showHint}>Подсветить фигуру</button>}
-            {!training && hint && <span className="subtle">Найдите ход выделенной фигурой.</span>}
           </div>
           {message && (
             <p role="status" className="notice">

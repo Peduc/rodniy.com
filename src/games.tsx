@@ -413,6 +413,8 @@ export function Review({ filters: sharedFilters, setFilters: updateShared, pract
   const [local, setLocal] = useState(practice?.filters);
   const filters = local ?? sharedFilters;
   const setFilters = local ? setLocal : updateShared;
+  const filterDialog = useRef<{ open: () => void }>(null);
+  const [hint, setHint] = useState(false);
   const activePuzzle = useRef("");
   const [saveStatus, setSaveStatus] = useState("");
   const [loading, setLoading] = useState(true);
@@ -441,6 +443,7 @@ export function Review({ filters: sharedFilters, setFilters: updateShared, pract
   activePuzzle.current = item ? `${item.gameId}:${item.ply}` : "";
   useEffect(() => {
     setSaveStatus("");
+    setHint(false);
     setBusy(false);
     setMessage("");
     setShow(false);
@@ -460,6 +463,7 @@ export function Review({ filters: sharedFilters, setFilters: updateShared, pract
     const puzzleKey = `${item.gameId}:${item.ply}`;
     setMessage(correct ? "Верно! Задача решена." : "Этот ход отличается от рекомендации движка. Попробуйте ещё раз — задача остаётся той же.");
     if (correct) {
+      setHint(false);
       const resolved = new Chess(item.fen);
       playUci(resolved, uci);
       setSolution({ fen: resolved.fen(), move: uci, key: puzzleKey });
@@ -492,7 +496,7 @@ export function Review({ filters: sharedFilters, setFilters: updateShared, pract
         <button role="tab" id="errors-stat-tab" aria-controls="errors-stat-panel" aria-selected={view === "statistics"} onClick={() => setView("statistics")}>Статистика и проблемы</button>
         <button role="tab" id="errors-practice-tab" aria-controls="errors-practice-panel" aria-selected={view === "practice"} onClick={() => setView("practice")}>Тренировка ошибок</button>
       </div>
-      <Filters value={filters} setValue={(next: any) => { setFilters(next); setTactic(""); }} />
+      <Filters ref={filterDialog} value={filters} setValue={(next) => { setFilters(next); setTactic(""); }} />
       <div role="tabpanel" id="errors-stat-panel" aria-labelledby="errors-stat-tab" hidden={view !== "statistics"}>
         {view === "statistics" && <ErrorStatistics filters={filters} navigate={navigate} onPractice={(selection: any) => {
           const { tactic: nextTactic = "", ...changes } = selection;
@@ -510,13 +514,31 @@ export function Review({ filters: sharedFilters, setFilters: updateShared, pract
       ) : (
         <div className="chess-layout">
           <section>
-            <div className="board-top">
-              <span>Ход {item.color === "w" ? "белых" : "чёрных"}</span>
-              <span>
-                {index + 1} из {items.length} · {new Set(items.map((r) => r.gameId)).size} партий
-              </span>
-            </div>
-            <Board key={`${item.gameId}:${item.ply}`} fen={solution?.key === `${item.gameId}:${item.ply}` ? solution.fen : item.fen} orientation={item.color} last={solution?.key === `${item.gameId}:${item.ply}` ? solution.move : item.lastMove || undefined} onMove={move} disabled={busy || solved} />
+            <Board
+              key={`${item.gameId}:${item.ply}`}
+              fen={solution?.key === `${item.gameId}:${item.ply}` ? solution.fen : item.fen}
+              orientation={item.color}
+              last={solution?.key === `${item.gameId}:${item.ply}` ? solution.move : item.lastMove || undefined}
+              onMove={move}
+              disabled={busy || solved}
+              hintFrom={hint ? item.analysis.best.bestmove.slice(0, 2) : undefined}
+              tools={{
+                caption: (
+                  <div className="board-top">
+                    <span>Ход {item.color === "w" ? "белых" : "чёрных"}</span>
+                    <span>{index + 1} из {items.length} · {new Set(items.map((r) => r.gameId)).size} партий</span>
+                  </div>
+                ),
+                hint,
+                hintDisabled: busy || solved,
+                onHint: () => {
+                  setHint(!hint);
+                  setAssisted(true);
+                },
+                settingsLabel: "Настроить подбор задач",
+                onSettings: () => filterDialog.current?.open(),
+              }}
+            />
             <div className="board-controls">
               <button disabled={busy || !index} onClick={() => setIndex(index - 1)}>
                 ← Назад
