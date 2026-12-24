@@ -192,3 +192,23 @@ test("video lessons start at the demonstrated position and credit only its remai
     assert.deepEqual(progress, {done:0,total,percent:0});
   }
 });
+
+test("Scotch Gambit theory extends the video course with distinct lines from move five", () => {
+  const lessons = curriculum.filter(l => l.id === "scotch-gambit");
+  const main = lessons.filter(l => !l.video);
+  assert.equal(main.length, 13);
+  assert.equal(new Set(lessons.map(l=>l.san)).size, lessons.length);
+  assert.equal(curriculum.indexOf(main[0]), 53);
+  for (const lesson of main) {
+    const c = new Chess();
+    const moves = lesson.san.split(" ").map(m => uci(c.move(m, {strict:true})));
+    const line = {id: "course-v2-"+curriculum.indexOf(lesson), moves};
+    const start = lessonOffset(lesson.id,"w",line);
+    assert.equal(start, 7);
+    assert.ok(lesson.challenge.ply > start);
+    assert.ok(lessonProgress(lesson.id,"w",line,[]).total <= 8);
+  }
+  const continuations = main.map(l=>l.san.split(" ").slice(7).join(" "));
+  for (const prefix of ["Nf6 e5 d5", "Nf6 O-O Nxe4", "Nf6 O-O Bc5", "Bc5 c3 Nf6", "Bb4+", "Be7", "d6"])
+    assert.ok(continuations.some(s => s.startsWith(prefix)), prefix);
+});

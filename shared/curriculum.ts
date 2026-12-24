@@ -1,4 +1,5 @@
 // Original editorial practice continuations, not an exhaustive opening repertoire.
+import { scotchGambit } from "./scotch-gambit.ts";
 import { videoLessons } from "./video-lessons.ts";
 
 export type Lesson = {
@@ -198,6 +199,7 @@ export const curriculum: Lesson[] = [
     trap: "Если чёрные подрывают центр ходом …d5, после размена выведите слона на c4 с нападением на ферзя d5.",
   },
   ...videoLessons,
+  ...scotchGambit,
 ];
 
 export function courseEntry(id?: string) {

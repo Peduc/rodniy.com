@@ -44,10 +44,18 @@ function sans(moves: string[]) {
   const c = new Chess();
   return moves.map((m) => playUci(c, m).san);
 }
-function mixedLesson(rep:any) {
-  const lines=rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
-  if(!lines.length) return rep.lines[0];
-  const key="lesson-cycle:"+rep.id;
+function lessonGroups(rep:any) {
+  const all = rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
+  if (rep.id !== "scotch-gambit") return [all];
+  return [false, true].map(video =>
+    all.filter((l:any) => !!courseEntry(l.id)?.video === video)
+  ).filter(group => group.length);
+}
+
+function mixedLesson(rep:any, group=0) {
+  const lines=lessonGroups(rep)[group];
+  if(!lines?.length) return rep.lines[0];
+  const key="lesson-cycle:"+rep.id+(group ? ":video" : "");
   let recent:string[]=[];
   try {
     const stored=JSON.parse(localStorage.getItem(key)||"[]");
@@ -106,6 +114,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const feedbackId=useRef(0);
   const [exploring, setExploring] = useState(false);
   const [freeContinuation, setFreeContinuation] = useState(false);
+  const [browsingGroup, setBrowsingGroup] = useState<number | null>(null);
   const [sideTab, setSideTab] = useState("moves");
   const [priorities, setPriorities] = useState<any[]>([]),
     [list, setList] = useState<any[]>([]),
@@ -158,6 +167,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   function playTheory(branch:any, offset = lessonOffset(rep.id,rep.color,branch)) {
     session.current++;
     resetFeedback();
+    setBrowsingGroup(null);
     setTheoryStart(offset);
     setLineId(branch.id);
     setPath(branch.moves.slice(0,offset));
@@ -201,6 +211,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   useEffect(() => {
     session.current++;
     entryApplied.current = null;
+    setBrowsingGroup(null);
     setTheoryStart(null);
     setReplySource("");
     setExploring(false);
@@ -839,10 +850,15 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     ? line.moves.slice(theoryStart).filter((_:string,i:number)=>(i+theoryStart)%2===(rep.color==="w"?0:1)).length
     : length;
   const visibleLength = Math.max(Math.min(length,available),results.length);
-  const lessons = rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
-  const firstVideo=lessons.find((l:any)=>courseEntry(l.id)?.video);
+  const groups = lessonGroups(rep);
+  const lessons = groups.flat();
+  const activeGroup = groups.length > 1 && theory && courseEntry(lineId)?.video ? 1 : 0;
+  const series = groups[activeGroup] ?? [];
+  const shownGroup = groups.length > 1 ? browsingGroup ?? activeGroup : 0;
+  const shownLessons = groups[shownGroup] ?? [];
+  const firstVideo=groups.length === 1 && lessons.find((l:any)=>courseEntry(l.id)?.video);
   const lessonInfo=theory && !freeContinuation ? courseEntry(lineId) : undefined;
-  const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && lessons.length>1;
+  const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && series.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
     line.moves.length > path.length + Number(at(path).turn()!==rep.color) && path.every((m,i)=>m===line.moves[i]);
   const currentMode = theory ? "theory" : preferProblems ? "errors" : scopedPractice ? personalPractice ? "personal" : source==="engine" ? "" : "lichess" : "";
@@ -1072,7 +1088,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             }
           />
           {showNextLesson && <button className="primary next-lesson" disabled={busy}
-            onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
+            onClick={()=>playTheory(series[(series.findIndex((l:any)=>l.id===lineId)+1)%series.length])}>
             Следующая ветка →
           </button>}
           <div className="board-controls">
@@ -1175,9 +1191,13 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </div>}
             <div className="lesson-next">
               <strong>Учебные линии</strong>
-              {lessons.length>1 && <button disabled={busy} onClick={()=>playTheory(mixedLesson(rep))}>Случайная линия ↻</button>}
+              {shownLessons.length>1 && <button disabled={busy} onClick={()=>playTheory(mixedLesson(rep,shownGroup))}>Случайная линия ↻</button>}
             </div>
-            {lessons.map((lesson:any)=><div key={lesson.id}>
+            {groups.length > 1 && <div className="lesson-groups" role="group" aria-label="Источник учебных линий">
+              {groups.map((group,i)=><button key={i} aria-pressed={i===shownGroup}
+                onClick={()=>setBrowsingGroup(i)}>{i===0?"Основные линии":"Из видео"} · {group.length}</button>)}
+            </div>}
+            {shownLessons.map((lesson:any)=><div key={lesson.id}>
               {lesson===firstVideo && <h4 className="lesson-source">Из видео Игоря Смирнова</h4>}
               <div className="theory-choice" aria-current={theory && lesson.id===lineId}>
                 <div><strong>{lesson.name.replace(/^(Разбор: |Ловушка: (?=Ловушка: ))/,"")}</strong>

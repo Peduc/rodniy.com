@@ -103,9 +103,11 @@ if (!setting("seeded", false))
     setSetting("seeded", true);
   });
 // Add new lessons once without replacing user lines, preferences or training history.
-if (!setting("curriculum-v4", false))
+if (!setting("curriculum-v5", false))
   transaction(() => {
-    const installed = setting("curriculum-v3", false) ? 20 : setting("curriculum-v2", false) ? 18 : 0;
+    const installed = setting("curriculum-v4", false) ? 53
+      : setting("curriculum-v3", false) ? 20
+      : setting("curriculum-v2", false) ? 18 : 0;
     const gambit = repertoires.find(r => r.id === "scotch-gambit")!;
     run("INSERT OR IGNORE INTO repertoires VALUES(?,?,?,?,?)",
       gambit.id, gambit.name, gambit.english, gambit.color, gambit.notes);
@@ -137,6 +139,7 @@ if (!setting("curriculum-v4", false))
     setSetting("curriculum-v2", true);
     setSetting("curriculum-v3", true);
     setSetting("curriculum-v4", true);
+    setSetting("curriculum-v5", true);
   });
 export function enqueue(kind: string, payload: any) {
   const id = randomUUID();

@@ -217,10 +217,10 @@ test("opening editor, alternatives, transpositions, durable training and PGN exp
   assert.equal(pgn.status, 200);
   assert.match(await pgn.text(), /Test alternative/);
 });
-test("both video courses accept their tactical moves and store recall on the correct line", async () => {
+test("video and Scotch Gambit theory challenges store recall on the correct line", async () => {
   const { curriculum } = await import("../shared/curriculum.ts");
   for (const [i, lesson] of curriculum.entries()) {
-    if (!lesson.video) continue;
+    if (!lesson.video && lesson.id !== "scotch-gambit") continue;
     const lineId = "course-v2-" + i;
     const moves = lesson.san.split(" ");
     const board = new Chess();
