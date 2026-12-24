@@ -22,8 +22,9 @@ const { importGame } = await import("../server/importer.ts");
 const { statistics } = await import("../server/analytics.ts");
 const pgn =
   '[Event "Fixture"]\n[Date "2025.01.01"]\n[White "owner"]\n[Black "opponent"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1';
-test("all eight seeded repertoires replay legally and keep gambits distinct", () => {
-  assert.equal(repertoires.length, 8);
+test("all seeded repertoires replay legally and keep gambits distinct", () => {
+  assert.equal(repertoires.length, 9);
+  assert.ok(one("SELECT id FROM repertoires WHERE id='scotch-gambit'"));
   for (const r of repertoires)
     for (const line of r.lines) {
       const c = new Chess();
@@ -176,13 +177,15 @@ after(() => db.close());
 
 test("expanded lessons are legal, cover every repertoire and preserve the demonstrated mate", async () => {
   const { curriculum } = await import("../shared/curriculum.ts");
-  assert.equal(new Set(curriculum.map((l) => l.id)).size, 8);
+  assert.equal(new Set(curriculum.map((l) => l.id)).size, repertoires.length);
   for (const [index, lesson] of curriculum.entries()) {
     const c = new Chess();
     for (const san of lesson.san.split(" ")) c.move(san);
-    assert.ok(c.history().length >= 16);
+    if (!lesson.video) assert.ok(c.history().length >= 16);
+    else assert.equal(c.history().join(" "), lesson.san);
     const stored = one("SELECT * FROM lines WHERE id=?", "course-v2-" + index);
-    assert.equal(JSON.parse(stored.moves).length, c.history().length);
+    assert.deepEqual(JSON.parse(stored.moves), c.history({verbose:true}).map(m=>m.lan));
+    assert.equal(stored.repertoire_id, lesson.id);
     assert.ok(stored.notes.includes(lesson.idea));
     if (lesson.id === "englund" && lesson.kind === "Ловушка")
       assert.ok(c.isCheckmate());

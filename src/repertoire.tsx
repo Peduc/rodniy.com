@@ -4,9 +4,9 @@ import { Decisions } from "./decisions";
 import { PersonalBranches, PlayButton } from "./personal-branches";
 import { VariationSearch } from "./variation-search";
 import { reviewGuide } from "../shared/review-guide";
-import { lessonProgress, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
+import { lessonOffset, lessonProgress, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
 import { openingCoverage } from "../shared/coverage";
-import { curriculum } from "../shared/curriculum";
+import { courseEntry } from "../shared/curriculum";
 import { drawLesson, repertoireReply, continuationLine } from "../shared/training-choice";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -58,8 +58,8 @@ function mixedLesson(rep:any) {
   return lines.find((l:any)=>l.id===pick.id);
 }
 
-function courseEntry(id?:string) {
-  return id?.startsWith("course-v2-") ? curriculum[Number(id.slice("course-v2-".length))] : undefined;
+function chapterTime(seconds: number) {
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
 function SeriesLength({ value, onChange }: { value:number; onChange:(n:number)=>void }) {
@@ -155,7 +155,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     return initial ? [] : preparedStart(rep.id, branch.moves, rep.color);
   }
   const entryPath: string[] = startPosition(rep?.lines.find((l:any)=>l.id===lineId));
-  function playTheory(branch:any, offset = preparedStart(rep.id,branch.moves,rep.color).length) {
+  function playTheory(branch:any, offset = lessonOffset(rep.id,rep.color,branch)) {
     session.current++;
     resetFeedback();
     setTheoryStart(offset);
@@ -219,7 +219,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         if (training && keepTheory.current && first) {
           keepTheory.current=false;
           const next=mixedLesson(r);
-          playTheory(next,preparedStart(r.id,next.moves,r.color).length);
+          playTheory(next,lessonOffset(r.id,r.color,next));
           return;
         }
         setLineId(first?.id || "");
@@ -283,6 +283,18 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   useEffect(() => {
     if (theory || preferProblems || !training || !target || !rep || rep.id !== selected || target.id !== selected || entryApplied.current === target) return;
     entryApplied.current = target;
+    // A named lesson must use its scripted replies, even when launched from search or the map.
+    const lesson = courseEntry(target.lineId);
+    const requested = lesson && rep.lines.find((l:any)=>l.id===target.lineId);
+    if (lesson && requested && !target.explorerPractice) {
+      const path = target.startPath;
+      if (path && path.every((m:string,i:number)=>requested.moves[i]===m)) {
+        playTheory(requested, path.length < requested.moves.length ? path.length : lesson.challenge.ply);
+      } else {
+        playTheory(requested);
+      }
+      return;
+    }
     session.current++;
     setPendingReply(null);
     const branch = continuationLine(rep.lines, target.startPath || [], target.lineId);
@@ -798,19 +810,37 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         Загружаем репертуар…
       </div>
     );
+  function launchPractice(data: { id: string; startPath?: string[]; lineId?: string; explorerPractice?: boolean; personalPractice?: boolean }) {
+    // In-page launches keep this component mounted, including the previous lesson and reply source.
+    keepTheory.current=false;
+    session.current++;
+    resetFeedback();
+    setTheoryStart(null);
+    setPendingReply(null);
+    setBusy(inFlight.current);
+    setRunning(false);
+    setExploring(false);
+    setFreeContinuation(false);
+    setSideTab("moves");
+    setPrioritizeErrors(true);
+    setReplySource(data.personalPractice ? "personal" : data.explorerPractice ? "lichess" : "");
+    document.querySelector(".trainer-tab-body")?.scrollTo(0,0);
+    navigate("training",data);
+  }
   const resources = <>
-      {(training || section==="Мои партии") && <PersonalBranches key={`personal-${selected}`} id={selected} name={rep.name} onTrain={(branch: any) => navigate("training", { id: selected, startPath: branch.path, explorerPractice: true, personalPractice: true })} />}
+      {(training || section==="Мои партии") && <PersonalBranches key={`personal-${selected}`} id={selected} name={rep.name} onTrain={(branch: any) => launchPractice({ id: selected, startPath: branch.path, explorerPractice: true, personalPractice: true })} />}
       {(training || section==="Поиск") && <VariationSearch key={selected} id={selected} name={rep.name} onOpen={!training ? undefined : (result: any) => {
         if (result.lineId) setLineId(result.lineId);
         explore(result.path);
         requestAnimationFrame(() => document.querySelector(training ? ".practice-toolbar" : "#repertoire-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-      }} onTrain={(result: any) => navigate("training", { id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />}
+      }} onTrain={(result: any) => launchPractice({ id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />}
   </>;
   const available = theory && !freeContinuation && line
     ? line.moves.slice(theoryStart).filter((_:string,i:number)=>(i+theoryStart)%2===(rep.color==="w"?0:1)).length
     : length;
   const visibleLength = Math.max(Math.min(length,available),results.length);
   const lessons = rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
+  const firstVideo=lessons.find((l:any)=>courseEntry(l.id)?.video);
   const lessonInfo=theory && !freeContinuation ? courseEntry(lineId) : undefined;
   const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && lessons.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
@@ -822,20 +852,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       setSideTab("theory");
       return;
     }
-    session.current++;
-    resetFeedback();
-    setTheoryStart(null);
-    setPendingReply(null);
-    setBusy(inFlight.current);
-    setRunning(false);
-    setExploring(false);
-    setFreeContinuation(false);
-    setSideTab("moves");
-    setPrioritizeErrors(true);
-    setReplySource(next==="errors"?"":next);
     const root=openingMapRoot(selected,rep.lines);
     setPath(root);
-    navigate("training", next==="errors" ? {id:selected} : {
+    launchPractice(next==="errors" ? {id:selected} : {
       id:selected,startPath:root,explorerPractice:true,personalPractice:next==="personal"
     });
   }
@@ -1017,7 +1036,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         onStudy={(id: string) => { resetFeedback();setLineId(id===lineId?"":id); }}
         onTrain={(id: string) => {
           const branch = rep.lines.find((l:any)=>l.id===id);
-          navigate("training", { id:selected, lineId:id, startPath:preparedStart(selected,branch.moves,rep.color) });
+          navigate("training", { id:selected, lineId:id, startPath:branch.moves.slice(0,lessonOffset(selected,rep.color,branch)) });
         }} />}
       </div></>}
       {training && <div className="chess-layout" id="repertoire-board">
@@ -1143,6 +1162,10 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           <div className="trainer-tab-body">
           <div role="tabpanel" id="trainer-panel-theory" aria-labelledby="trainer-tab-theory" hidden={sideTab !== "theory"}>
             {lessonInfo && <div className="lesson-focus">
+              {lessonInfo.video && <a className="lesson-video" target="_blank" rel="noopener noreferrer"
+                href={`https://youtu.be/${lessonInfo.video.id}?t=${lessonInfo.video.seconds}`}>
+                Разбор Игоря Смирнова · {chapterTime(lessonInfo.video.seconds)} ↗
+              </a>}
               <div><strong>Долгосрочная цель</strong><p>{lessonInfo.goal}</p></div>
               <div><strong>План</strong><p>{lessonInfo.idea}</p></div>
               <div><strong>{lessonInfo.kind || "Тактический момент"}</strong><p>{lessonInfo.challenge.question}</p>
@@ -1154,11 +1177,14 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               <strong>Учебные линии</strong>
               {lessons.length>1 && <button disabled={busy} onClick={()=>playTheory(mixedLesson(rep))}>Случайная линия ↻</button>}
             </div>
-            {lessons.map((lesson:any)=><div className="theory-choice" aria-current={theory && lesson.id===lineId} key={lesson.id}>
-              <div><strong>{lesson.name.replace(/^(Разбор: |Ловушка: (?=Ловушка: ))/,"")}</strong>
-                <span className="lesson-rate">{mastery.get(lesson.id)?.percent}%</span>
+            {lessons.map((lesson:any)=><div key={lesson.id}>
+              {lesson===firstVideo && <h4 className="lesson-source">Из видео Игоря Смирнова</h4>}
+              <div className="theory-choice" aria-current={theory && lesson.id===lineId}>
+                <div><strong>{lesson.name.replace(/^(Разбор: |Ловушка: (?=Ловушка: ))/,"")}</strong>
+                  <span className="lesson-rate">{mastery.get(lesson.id)?.percent}%</span>
+                </div>
+                <PlayButton label={"Тренировать "+lesson.name} onClick={()=>playTheory(lesson)} />
               </div>
-              <button className="line-play" aria-label={"Тренировать "+lesson.name} disabled={busy} onClick={()=>playTheory(lesson)}>▷</button>
             </div>)}
             <p className="subtle">Прогресс — доля ходов линии, которые вы хотя бы раз вспомнили с первой попытки без подсказки.</p>
             {theory && <button onClick={()=>switchMode("errors")}>К практике ошибок</button>}

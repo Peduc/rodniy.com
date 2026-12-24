@@ -217,6 +217,26 @@ test("opening editor, alternatives, transpositions, durable training and PGN exp
   assert.equal(pgn.status, 200);
   assert.match(await pgn.text(), /Test alternative/);
 });
+test("both video courses accept their tactical moves and store recall on the correct line", async () => {
+  const { curriculum } = await import("../shared/curriculum.ts");
+  for (const [i, lesson] of curriculum.entries()) {
+    if (!lesson.video) continue;
+    const lineId = "course-v2-" + i;
+    const moves = lesson.san.split(" ");
+    const board = new Chess();
+    for (const san of moves.slice(0, lesson.challenge.ply)) board.move(san);
+    const fen = board.fen();
+    const played = board.move(moves[lesson.challenge.ply]).lan;
+    const result = await request("/training", {
+      id: randomUUID(), repertoireId:lesson.id, practice:"theory", assisted:false, lineId, fen, played,
+    });
+    assert.equal(result.status, 200, lesson.name);
+    assert.equal(result.data.assessment.grade, "book", lesson.name);
+    const {data} = await request("/repertoires/" + lesson.id);
+    assert.ok(data.recalled.some((r:any)=>r.line_id===lineId && r.position===positionKey(fen) && r.played===played));
+  }
+});
+
 test("engine legal principal variation, terminal positions, black perspective and repeatable cache", async () => {
   const engine = new Engine();
   try {

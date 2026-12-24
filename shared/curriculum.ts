@@ -1,5 +1,20 @@
 // Original editorial practice continuations, not an exhaustive opening repertoire.
-export const curriculum = [
+import { videoLessons } from "./video-lessons.ts";
+
+export type Lesson = {
+  id: string;
+  name: string;
+  san: string;
+  goal: string;
+  idea: string;
+  trap: string;
+  challenge: { ply: number; question: string };
+  kind?: string;
+  video?: { id: string; seconds: number; start: number };
+};
+
+// Append only. The index is part of the stored line ID and recall history.
+export const curriculum: Lesson[] = [
   {
     id: "ponziani",
     name: "Центр: …Nf6 и развитие",
@@ -182,4 +197,9 @@ export const curriculum = [
     idea: "Заберите пешкой c3 на d4 с нападением на слона c5. После шаха разменяйте слонов и развейте коня b1 через d2.",
     trap: "Если чёрные подрывают центр ходом …d5, после размена выведите слона на c4 с нападением на ферзя d5.",
   },
+  ...videoLessons,
 ];
+
+export function courseEntry(id?: string) {
+  return id?.startsWith("course-v2-") ? curriculum[Number(id.slice("course-v2-".length))] : undefined;
+}

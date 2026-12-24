@@ -9,6 +9,8 @@ export const earnsPoint = (grade: Grade) => grade === "book" || grade === "best"
 // Use only authored continuations for the first four moves of each side.
 const book = new Map<string,Set<string>>();
 for (const lesson of curriculum) {
+  // Trap examples include intentional mistakes. Only grade them within their own lesson.
+  if (lesson.video) continue;
   const board = new Chess();
   for (const san of lesson.san.split(" ").slice(0,8)) {
     const key = positionKey(board.fen());

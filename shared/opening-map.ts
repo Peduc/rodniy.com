@@ -1,3 +1,4 @@
+import { courseEntry } from "./curriculum.ts";
 import { Chess } from "chess.js";
 import { openingReferences } from "./openings";
 import { positionKey, playUci, uci } from "./chess";
@@ -36,9 +37,13 @@ export function preparedStart(id: string, moves: string[], color: string) {
   );
 }
 
+export function lessonOffset(id: string, color: string, lesson: { id: string; moves: string[] }) {
+  return courseEntry(lesson.id)?.video?.start ?? preparedStart(id, lesson.moves, color).length;
+}
+
 export function lessonProgress(id:string, color:string, lesson:{id:string;moves:string[]},
   recalled:{line_id:string;position:string;played:string}[]) {
-  const start=preparedStart(id,lesson.moves,color).length;
+  const start=lessonOffset(id,color,lesson);
   const seen=new Set(recalled.filter(r=>r.line_id===lesson.id).map(r=>r.position+" "+r.played));
   const board=new Chess();
   let done=0, total=0;

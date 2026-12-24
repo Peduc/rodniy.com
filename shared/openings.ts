@@ -15,6 +15,12 @@ export const openingReferences = [
     pgn: "1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4",
   },
   {
+    id: "scotch-gambit",
+    eco: "C44",
+    name: "Шотландский гамбит",
+    pgn: "1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Bc4",
+  },
+  {
     id: "goring",
     eco: "C44",
     name: "Гамбит Гёринга",

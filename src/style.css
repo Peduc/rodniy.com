@@ -2612,6 +2612,14 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
 .coach-recommendation span { font-size:12px; }
 .coach-sequence { display:flex; gap:6px 14px; flex-wrap:wrap; padding:9px 12px; background:#8881; border-radius:6px; font-weight:600; }
 .coach-sequence span { white-space:nowrap; word-spacing:3px; }
+.theory-choice, .personal-line { position:relative; }
+.theory-choice .line-play::after, .personal-line .line-play::after {
+  content:""; position:absolute; inset:0;
+}
+.theory-choice:hover, .personal-line:hover { background:#8881; }
+.lesson-video { font-size:13px; color:var(--muted); text-underline-offset:3px; }
+.lesson-video:hover { color:inherit; }
+.lesson-source { margin:20px 0 10px; font-size:14px; }
 .theory-choice { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-top:1px solid var(--line); }
 .theory-choice p { margin-top:5px; font-size:13px; }
 .theory-choice .line-play { flex:none; font-size:20px; }

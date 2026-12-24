@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { branchOverview, openingDecisions } from "../shared/decisions.ts";
-import { lessonProgress, openingRoots, preparedStart } from "../shared/opening-map.ts";
+import { lessonOffset, lessonProgress, openingRoots, preparedStart } from "../shared/opening-map.ts";
 import { repertoires } from "../shared/repertoires.ts";
 import { Chess } from "chess.js";
 import { positionKey, uci } from "../shared/chess.ts";
@@ -161,13 +161,34 @@ test("theory rotation exhausts the opening before repeating and varies across cy
   assert.deepEqual(picks,["a","b","c","b","c","a"]);
 });
 
-test("every challenge begins on the player's turn inside the opening",()=>{
+test("every challenge begins on the player's turn in the opening or an explicit Scotch move order",()=>{
   for(const lesson of curriculum){
     const c=new Chess();
     const moves=lesson.san.split(" ").slice(0,lesson.challenge.ply).map(m=>uci(c.move(m)));
     const rep=repertoires.find(r=>r.id===lesson.id)!;
     assert.equal(c.turn(),rep.color,lesson.name);
-    assert.ok(openingRoots(lesson.id).some(root=>root.every((m,i)=>m===moves[i])));
+    const alternative = lesson.id==="scotch-gambit" && lesson.video &&
+      /^e4 e5 Nf3 Nc6 (d4 (Nf6|d6)|Bc4 (Nf6|Bc5)) /.test(lesson.san);
+    assert.ok(alternative || openingRoots(lesson.id).some(root=>root.every((m,i)=>m===moves[i])),lesson.name);
     assert.ok(c.move(lesson.san.split(" ")[lesson.challenge.ply]));
+  }
+});
+
+test("video lessons start at the demonstrated position and credit only its remaining moves", () => {
+  const videos = curriculum.filter(l=>l.video);
+  assert.equal(new Set(videos.map(l=>l.san)).size, 33);
+  for (const [i, lesson] of curriculum.entries()) {
+    if (!lesson.video) continue;
+    const {id, start, seconds} = lesson.video;
+    assert.equal(id, lesson.id==="ponziani" ? "zrY9eaBRnzs" : "QEYybZ8FYGE");
+    assert.ok(seconds > 0 && start > 0 && start <= lesson.challenge.ply && start % 2 === 0);
+    const c = new Chess();
+    const moves = lesson.san.split(" ").map(m=>uci(c.move(m)));
+    const line = {id: "course-v2-"+i, moves};
+    assert.equal(lessonOffset(lesson.id,"w",line), start);
+    const total = Math.ceil((moves.length-start)/2);
+    assert.ok(total > 0);
+    const progress = lessonProgress(lesson.id,"w",line,[]);
+    assert.deepEqual(progress, {done:0,total,percent:0});
   }
 });
