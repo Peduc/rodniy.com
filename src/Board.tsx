@@ -34,6 +34,7 @@ export function MoveSteps({ limit, results }: { limit: number; results: Grade[] 
 
 type BoardTools = {
   caption: React.ReactNode;
+  onActivity?: (holding: boolean) => void;
   hint: boolean;
   hintDisabled?: boolean;
   onHint: () => void;
@@ -41,9 +42,10 @@ type BoardTools = {
   onSettings: () => void;
 };
 
-function BoardActions({ hint, hintDisabled, onHint, settingsLabel, onSettings }: BoardTools) {
+function BoardActions({ hint, hintDisabled, onHint, settingsLabel, onSettings, children }: React.PropsWithChildren<BoardTools>) {
   return (
     <div className="board-actions" role="group" aria-label="Действия на доске">
+      {children}
       <button
         type="button"
         className="practice-light"
@@ -202,35 +204,40 @@ export function Board({
       move(selected, square);
     } else setSelected(selected === square ? null : square);
   }
+  const soundButton = (
+    <button
+      type="button"
+      className="sound-toggle"
+      aria-label="Звук ходов"
+      title={sound ? "Выключить звук" : "Включить звук"}
+      aria-pressed={sound}
+      onClick={() => {
+        unlockMoveAudio();
+        setSound(!sound);
+        try {
+          localStorage.setItem("chess-sound", sound ? "off" : "on");
+        } catch {}
+      }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3Z" />
+        <path d={sound ? "M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" : "m16 10 5 5m0-5-5 5"} />
+      </svg>
+    </button>
+  );
   return (
     <div className="board-shell">
       {onMove && (
         <div className="board-head">
           {tools?.caption}
-          <button
-            type="button"
-            className="sound-toggle"
-            aria-label="Звук ходов"
-            title={sound ? "Выключить звук" : "Включить звук"}
-            aria-pressed={sound}
-            onClick={() => {
-              unlockMoveAudio();
-              setSound(!sound);
-              try {
-                localStorage.setItem("chess-sound", sound ? "off" : "on");
-              } catch {}
-            }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 9h4l5-4v14l-5-4H3Z" />
-              <path d={sound ? "M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" : "m16 10 5 5m0-5-5 5"} />
-            </svg>
-          </button>
-          {tools && <BoardActions {...tools} />}
+          {tools ? <BoardActions {...tools}>{soundButton}</BoardActions> : soundButton}
         </div>
       )}
       <div
         ref={boardRef}
+        onPointerDownCapture={() => tools?.onActivity?.(false)}
+        onLostPointerCapture={() => tools?.onActivity?.(false)}
+        onKeyDownCapture={() => tools?.onActivity?.(false)}
         className="board"
         role="group"
         aria-label="Шахматная доска"
@@ -254,6 +261,7 @@ export function Board({
                   if (disabled || !onMove || e.button !== 0 || p?.color !== c.turn()) return;
                   drag.current = { from: square, x: e.clientX, y: e.clientY, moved: false };
                   e.currentTarget.setPointerCapture(e.pointerId);
+                  tools?.onActivity?.(true);
                 }}
                 onPointerMove={(e) => {
                   const start = drag.current;

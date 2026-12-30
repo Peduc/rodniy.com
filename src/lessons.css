@@ -541,7 +541,8 @@ button.theme-toggle, button.theme-toggle:hover, [data-theme] button.theme-toggle
 .theme-toggle[aria-checked=true] svg:last-child,.theme-toggle[aria-checked=false] svg:first-child {color:var(--green)}
 [data-theme=dark] .theme-toggle[aria-checked=true] svg:last-child {color:var(--accent)}
 .practice-page .trainer-sidebar .branch-status:has(>div:only-child) {grid-template-columns:1fr;margin-bottom:0;padding:0}
-.turn-text {flex:none}
+.turn-text {flex:none; margin-left:auto; text-align:right}
+.practice-page .board-head > .board-top {margin-right:0}
 .practice-page .board-top .stockfish-feedback {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 @media(min-width:851px){
   .practice-page .chess-layout {container-type:inline-size;--head:40px}

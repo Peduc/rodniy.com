@@ -147,7 +147,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const feedbackId=useRef(0);
   const returningWithHelp=useRef(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
-  const [edit,setEdit]=useState<{ply:number;session:number;revision:number}>();
+  const [edit,setEdit]=useState<{ply:number;session:number;holding:boolean}>();
   const [reactions,setReactions]=useState<Record<number,string>>({});
   const [typing,setTyping]=useState(false);
   const [ideas,setIdeas]=useState<number[]>([]);
@@ -408,9 +408,13 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const branchMove = line?.moves.slice(0, path.length).join(" ") === path.join(" ") ? line?.moves[path.length] : undefined;
   const hintMove = branchMove && ((theory && !freeContinuation) || isBookMove(fen,branchMove,selected)) ? branchMove : undefined;
   const ply=path.length;
+  const edited = edit?.ply === ply && edit.session === session.current;
+  function recordActivity(holding = false) {
+    if (running && theory) setEdit({ply, session: session.current, holding});
+  }
   const waitingForAnswer = theory && !freeContinuation && running && !settingsOpen &&
     rep?.id===selected && !!branchMove && at(path).turn()===rep.color && !ideas.includes(ply) &&
-    !busy;
+    !busy && !(edited && edit.holding);
   const turnSession=session.current;
   useLayoutEffect(()=>{
     setTyping(false);
@@ -422,7 +426,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
         setTyping(false);
         setIdeas(old=>[...old,ply]);
       },4000);
-    },edit?.ply===ply && edit.session===turnSession ? 10000 : coachDelay*1000);
+    },edited ? 10000 : coachDelay*1000);
     return ()=>{window.clearTimeout(start);window.clearTimeout(send)};
   },[waitingForAnswer,turnSession,ply,coachDelay,lineId,edit]);
   async function showHint(){
@@ -851,7 +855,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
     const followLine = theory && !freeContinuation;
     if (followLine) {
       setPendingSan(san);
-      setEdit(old => ({ply, session: moveSession, revision: (old?.revision ?? 0) + 1}));
+      recordActivity();
     }
     setBusy(true);
     try {
@@ -1199,9 +1203,9 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
         <section>
           <Board
             tools={{
+              onActivity: recordActivity,
               caption: (
                 <div className="board-top">
-                  {running && <span className="turn-text">{turnText}</span>}
                   {feedback ? <span role="status" className="stockfish-feedback" data-grade={feedback.grade}>{feedback.text}</span> : <>
                   {!running && <span>
                     {finding ? "Ищем развилки…" : training
@@ -1212,6 +1216,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
                     {labels[state(record)]}
                   </span>
                   </>}
+                  {running && <span className="turn-text">{turnText}</span>}
                 </div>
               ),
               hint,
@@ -1510,7 +1515,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
             </p>
           </div>
           </div>
-          {sideTab==="coach" && lessonInfo && running && <MoveComposer onEdit={()=>setEdit(old=>({ply,session:turnSession,revision:(old?.revision??0)+1}))} key={lineId} fen={fen}
+          {sideTab==="coach" && lessonInfo && running && <MoveComposer onEdit={recordActivity} key={lineId} fen={fen}
             waiting={at(path).turn()!==rep.color} busy={busy || rep.id!==selected} onMove={move}/>}
         </section>
         {training && resources}
