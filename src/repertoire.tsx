@@ -1,3 +1,4 @@
+import { lastMoveText } from "./CoachDelay";
 import { gradeLabel, isBookMove, type Grade } from "../shared/move-grade";
 import type { openingDecisions } from "../shared/decisions";
 import { Decisions } from "./decisions";
@@ -128,7 +129,7 @@ function PlaybackIcon({pause=false}:{pause?:boolean}) {
 
 type OpeningChoice = { id: string; name: string; color: "w" | "b" };
 
-export function Repertoire({ training, target, fail, navigate }: any) {
+export function Repertoire({ training, target, fail, navigate, coachDelay, coachControl }: any) {
   const lastByColor = useRef<Partial<Record<OpeningChoice["color"], string>>>({});
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const keepTheory = useRef(training && !target?.startPath && !target?.lineId && !target?.errors);
@@ -146,6 +147,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const retry = useRef<{id:string} | null>(null);
   const feedbackId=useRef(0);
   const returningWithHelp=useRef(false);
+  const [settingsOpen,setSettingsOpen]=useState(false);
+  const [typing,setTyping]=useState(false);
+  const [ideas,setIdeas]=useState<number[]>([]);
   const [pendingSan,setPendingSan]=useState<string>();
   const [tries,setTries]=useState<{ply:number;san:string;reply:string}[]>([]);
   const [replay,setReplay]=useState<string[]>([]);
@@ -286,6 +290,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }, [training]);
   function resetFeedback(){
     setPendingSan(undefined);
+    setIdeas([]);
+    setTyping(false);
     setTries([]);
     setReplay([]);
     setAutoPlay(false);
@@ -398,6 +404,24 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   },[fen,running,scopedPractice,rep?.color]);
   const branchMove = line?.moves.slice(0, path.length).join(" ") === path.join(" ") ? line?.moves[path.length] : undefined;
   const hintMove = branchMove && ((theory && !freeContinuation) || isBookMove(fen,branchMove,selected)) ? branchMove : undefined;
+  const ply=path.length;
+  const waitingForAnswer = theory && !freeContinuation && running && !settingsOpen &&
+    rep?.id===selected && !!branchMove && at(path).turn()===rep.color && !ideas.includes(ply) &&
+    pendingSan!==courseEntry(lineId)?.san.split(" ")[ply];
+  const turnSession=session.current;
+  useLayoutEffect(()=>{
+    setTyping(false);
+    if(!waitingForAnswer) return;
+    let send:number | undefined;
+    const start=window.setTimeout(()=>{
+      setTyping(true);
+      send=window.setTimeout(()=>{
+        setTyping(false);
+        setIdeas(old=>[...old,ply]);
+      },2000);
+    },coachDelay*1000);
+    return ()=>{window.clearTimeout(start);window.clearTimeout(send)};
+  },[waitingForAnswer,turnSession,ply,coachDelay,lineId]);
   async function showHint(){
     if (hint) {setHint(false);return;}
     const id=++hintRequest.current;
@@ -933,7 +957,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const lessons = rep.lines.filter((l:any)=>courseEntry(l.id)).sort(authorOrder);
   const lessonInfo=theory && !freeContinuation && line ? courseEntry(lineId) : undefined;
   const currentNote=lessonInfo && running && sideTab==="coach" && at(path).turn()===rep.color
-    ? trainerNotes[lessonInfo.san.split(" ").slice(0,path.length+1).join(" ")] : undefined;
+    ? ideas.includes(ply) ? trainerNotes[lessonInfo.san.split(" ").slice(0,ply+1).join(" ")]
+      : typing ? "печатает…" : lastMoveText(lessonInfo.san.split(" "),ply)
+    : undefined;
   const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && lessons.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
     line.moves.length > path.length + Number(at(path).turn()!==rep.color) && path.every((m,i)=>m===line.moves[i]);
@@ -1067,7 +1093,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               <PlaybackIcon/><span> Старт</span>
             </button>
           )}
-          <dialog ref={settingsDialog} className="panel practice-settings" aria-labelledby="practice-title">
+          <dialog onClose={()=>setSettingsOpen(false)} ref={settingsDialog} className="panel practice-settings" aria-labelledby="practice-title">
             <div className="panel-heading">
               <h3 id="practice-title">Настройки тренировки</h3>
               <button aria-label="Закрыть настройки" onClick={() => settingsDialog.current?.close()}>×</button>
@@ -1122,6 +1148,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 <option value="manual">Я сам</option>
               </select>
             </label>
+            {coachControl}
             <SeriesLength value={length} onChange={changeLength}
               videoMoves={lessonPlan?.available} />
             <GradeKey theory={theory && !freeContinuation} />
@@ -1187,7 +1214,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               hintDisabled: busy || finding || rep.id !== selected || at(path).turn() !== rep.color || at(path).isGameOver(),
               onHint: showHint,
               settingsLabel: "Настройки тренировки",
-              onSettings: () => settingsDialog.current?.showModal(),
+              onSettings: () => {setSettingsOpen(true);settingsDialog.current?.showModal()},
             }}
             feedback={feedback}
             fen={fen}
@@ -1298,7 +1325,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               </div>
               <div><strong>Что проверить</strong><p>{lessonInfo.trap}</p></div>
               </div></details>
-              {sideTab==="coach" && <CoachThread pending={running && busy ? pendingSan : undefined} tries={tries} lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
+              {sideTab==="coach" && <CoachThread ideas={ideas} typing={typing} pending={running && busy ? pendingSan : undefined} tries={tries} lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
             </> : <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />}
           </div>
           <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>

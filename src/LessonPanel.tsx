@@ -1,3 +1,4 @@
+import { lastMoveText } from "./CoachDelay";
 import { useLayoutEffect, useRef, useState } from "react";
 import { courseEntry, type Lesson } from "../shared/curriculum";
 import { lessonSource, lessonBranch } from "../shared/lesson-source";
@@ -258,6 +259,8 @@ export function CoachThread({
   color,
   active,
   tries,
+  typing,
+  ideas,
   pending,
 }: {
   lesson: Lesson;
@@ -266,6 +269,8 @@ export function CoachThread({
   color: string;
   active: boolean;
   pending?: string;
+  typing:boolean;
+  ideas:number[];
   tries: { ply: number; san: string; reply: string }[];
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -282,7 +287,7 @@ export function CoachThread({
     const resize = new ResizeObserver(latest);
     resize.observe(el);
     return () => resize.disconnect();
-  }, [ply, lesson, active, tries, pending]);
+  }, [ply, lesson, active, tries, pending, typing, ideas]);
   return (
     <div
       className="coach-thread"
@@ -295,8 +300,7 @@ export function CoachThread({
         const note = trainerNotes[moves.slice(0, i + 1).join(" ")];
         return (
           <div key={i}>
-            {i > 0 && <small>Соперник · {numbered(moves[i - 1], i - 1)}</small>}
-            <p className="thought">{note}</p>
+            <p className="thought">{lastMoveText(moves,i)}</p>
             {tries
               .filter((t) => t.ply === i)
               .map((t, index) => (
@@ -305,6 +309,10 @@ export function CoachThread({
                   <p className="thought">{t.reply}</p>
                 </div>
               ))}
+            {i===ply && active && typing && <p className="thought coach-typing" role="status">
+              Тренер печатает<span aria-hidden="true"><i/><i/><i/></span>
+            </p>}
+            {(ideas.includes(i) || !active && ply>i) && <p className="thought">{note}</p>}
             {ply > i && <p className="my-move">{numbered(san, i)}</p>}
           </div>
         );

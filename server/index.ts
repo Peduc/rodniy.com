@@ -157,6 +157,7 @@ const settingsSchema = z
 api.get("/settings", (req, res) =>
   res.json({
     analysis: setting("analysis", defaults),
+    coachDelay: setting("coachDelay", 15),
     owner: setting("owner", ""),
     lichessConfigured: !!process.env.LICHESS_TOKEN,
     sync: syncPlan(),
@@ -164,6 +165,11 @@ api.get("/settings", (req, res) =>
     worker: one("SELECT MAX(heartbeat) AS last FROM jobs")?.last,
   }),
 );
+api.put("/settings/coach-delay", (req,res) => {
+  const seconds=z.number().int().min(0).max(600).parse(req.body.seconds);
+  setSetting("coachDelay",seconds);
+  res.json({seconds});
+});
 api.put("/settings", (req, res) => {
   const settings = settingsSchema.parse(req.body.analysis);
   setSetting("analysis", settings);

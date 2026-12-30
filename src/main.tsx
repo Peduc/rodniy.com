@@ -1,3 +1,4 @@
+import { CoachDelay } from "./CoachDelay";
 import { FinanceLink } from "./FinanceLink";
 import { MobileNav } from "./MobileNav";
 import { OpeningRush } from "./rush";
@@ -91,6 +92,12 @@ function App() {
   const refresh = () => setRevision(n => n + 1);
   const working = sync?.active > 0 || ["queued", "running"].includes(sync?.import?.status);
   const details = tab === "settings";
+  const coachControl = settings && <CoachDelay value={settings.coachDelay ?? 15} save={async seconds=>{
+    try {
+      await api("/settings/coach-delay",{seconds},"PUT");
+      setSettings((s:any)=>({...s,coachDelay:seconds}));
+    } catch(error){fail(error)}
+  }}/>;
   useEffect(() => {
     if (session && !session.authenticated) return;
     let stopped = false, pending = false, failures = 0, timer: number;
@@ -314,6 +321,8 @@ function App() {
         {(tab === "repertoire" || tab === "training") && (
           <Repertoire
             key={tab}
+            coachDelay={settings?.coachDelay ?? 15}
+            coachControl={coachControl}
             training={tab === "training"}
             target={target}
             fail={fail}
@@ -323,6 +332,7 @@ function App() {
         {tab === "rush" && <OpeningRush />}
         {tab === "settings" && settings && (
           <Settings
+            coachControl={coachControl}
             value={settings}
             jobs={jobs}
             refresh={refresh}
@@ -445,7 +455,7 @@ export function Empty({
     </div>
   );
 }
-function Settings({ value, jobs, refresh, fail }: any) {
+function Settings({ value, jobs, refresh, fail, coachControl }: any) {
   const [owner, setOwner] = useState(value.owner),
     [analysis, setAnalysis] = useState(value.analysis),
     [message, setMessage] = useState(""),
@@ -469,6 +479,7 @@ function Settings({ value, jobs, refresh, fail }: any) {
           {message}
         </p>
       )}
+      <section className="panel"><h3>Тренер дебютов</h3>{coachControl}</section>
       <div className="two-col">
         <section className="panel">
           <h3>Партии Chess.com</h3>
