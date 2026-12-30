@@ -426,3 +426,44 @@ dialog.line-picker button:hover {
   .practice-page .practice-toolbar > .training-mode {flex-basis: 67px}
   .practice-page .practice-toolbar > .opening-color {flex-basis: 63px}
 }
+
+.move-composer {padding-top:8px}
+.move-entry {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  border:1px solid #8887;
+  border-radius:24px;
+  padding:4px 5px 4px 14px;
+}
+.move-entry:focus-within {border-color:#3485ee}
+.practice-page .move-entry input {
+  width:0;
+  flex:1;
+  min-width:0;
+  background:transparent;
+  border:none;
+  outline:none;
+  margin:0;
+  padding:0;
+  height:32px;
+  font-size:16px;
+  color:inherit;
+}
+.practice-page .move-entry button {
+  display:grid;
+  place-items:center;
+  width:32px;
+  height:32px;
+  min-height:32px;
+  border-radius:50%;
+  padding:0;
+  border:0;
+  background:#1478ee;
+  color:white;
+}
+.move-composer [role="alert"] {font-size:12px;padding:0 8px 5px;color:var(--muted)}
+@media(max-width:850px){
+  .practice-page .move-entry button { width:44px;height:44px; }
+  .move-entry {border-radius:28px;}
+}

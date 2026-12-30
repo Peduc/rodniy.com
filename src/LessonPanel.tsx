@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { courseEntry, type Lesson } from "../shared/curriculum";
 import { lessonSource, lessonBranch } from "../shared/lesson-source";
 import { trainerNotes } from "../shared/trainer-notes";
+import { notationMove } from "../shared/notation";
 import { api } from "./api";
 
 type Line = { id: string; moves: string[]; name: string };
@@ -256,12 +257,16 @@ export function CoachThread({
   start,
   color,
   active,
+  tries,
+  pending,
 }: {
   lesson: Lesson;
   ply: number;
   start: number;
   color: string;
   active: boolean;
+  pending?: string;
+  tries: { ply: number; san: string; reply: string }[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   const moves = lesson.san.split(" ");
@@ -269,8 +274,15 @@ export function CoachThread({
   const first = Math.min(start, ply);
   useLayoutEffect(() => {
     const el = box.current?.closest(".trainer-tab-body");
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [ply, lesson, active]);
+    if (!el) return;
+    const latest = () => {
+      el.scrollTop = el.scrollHeight;
+    };
+    latest();
+    const resize = new ResizeObserver(latest);
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, [ply, lesson, active, tries, pending]);
   return (
     <div
       className="coach-thread"
@@ -285,10 +297,19 @@ export function CoachThread({
           <div key={i}>
             {i > 0 && <small>Соперник · {numbered(moves[i - 1], i - 1)}</small>}
             <p className="thought">{note}</p>
+            {tries
+              .filter((t) => t.ply === i)
+              .map((t, index) => (
+                <div key={index}>
+                  <p className="my-move">{numbered(t.san, i)}</p>
+                  <p className="thought">{t.reply}</p>
+                </div>
+              ))}
             {ply > i && <p className="my-move">{numbered(san, i)}</p>}
           </div>
         );
       })}
+      {pending && <p className="my-move">{numbered(pending, ply)}</p>}
       {ply < moves.length && !own(ply) && active && (
         <small>Ход соперника…</small>
       )}
@@ -303,5 +324,92 @@ export function CoachThread({
         </>
       )}
     </div>
+  );
+}
+
+export function MoveComposer({
+  fen,
+  waiting,
+  busy,
+  onMove,
+}: {
+  fen: string;
+  waiting: boolean;
+  busy: boolean;
+  onMove: (move: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  useLayoutEffect(() => {
+    setDraft("");
+    setInvalid(false);
+  }, [fen]);
+  return (
+    <form
+      className="move-composer"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (waiting || busy || !draft.trim()) return;
+        const move = notationMove(fen, draft);
+        if (!move) {
+          setInvalid(true);
+          return;
+        }
+        setDraft("");
+        setInvalid(false);
+        void onMove(move);
+      }}
+    >
+      {invalid && (
+        <div role="alert">
+          Проверь запись и позицию. Нужен один допустимый ход.
+        </div>
+      )}
+      <div className="move-entry">
+        <input
+          aria-label="Ответ тренеру в шахматной нотации"
+          aria-invalid={invalid}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setInvalid(false);
+          }}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint="send"
+          maxLength={24}
+          placeholder={
+            waiting
+              ? "Ход соперника…"
+              : busy
+                ? "Проверяю…"
+                : "Твой ход · Nf3, Кf3, e4"
+          }
+          readOnly={waiting || busy}
+        />
+        <button
+          type="submit"
+          aria-label="Отправить ход"
+          title="Отправить ход"
+          disabled={waiting || busy || !draft.trim()}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <svg
+            viewBox="0 0 20 20"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M10 16V4m-6 6 6-6 6 6" />
+          </svg>
+        </button>
+      </div>
+    </form>
   );
 }

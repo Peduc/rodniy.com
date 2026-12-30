@@ -9,7 +9,7 @@ import { openingCoverage } from "../shared/coverage";
 import { trainerNotes } from "../shared/trainer-notes";
 import { authorOrder, preferredLesson } from "../shared/lesson-source";
 import { courseEntry } from "../shared/curriculum";
-import { CoachThread, LessonPicker, LessonSource } from "./LessonPanel";
+import { MoveComposer, CoachThread, LessonPicker, LessonSource } from "./LessonPanel";
 import { drawLesson, repertoireReply, continuationLine } from "../shared/training-choice";
 import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -146,6 +146,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const retry = useRef<{id:string} | null>(null);
   const feedbackId=useRef(0);
   const returningWithHelp=useRef(false);
+  const [pendingSan,setPendingSan]=useState<string>();
+  const [tries,setTries]=useState<{ply:number;san:string;reply:string}[]>([]);
   const [replay,setReplay]=useState<string[]>([]);
   const [autoPlay,setAutoPlay]=useState(false);
   const [exploring, setExploring] = useState(false);
@@ -283,6 +285,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     if (!training) {entryApplied.current = null; setTheoryStart(null);}
   }, [training]);
   function resetFeedback(){
+    setPendingSan(undefined);
+    setTries([]);
     setReplay([]);
     setAutoPlay(false);
     setPaused(null);
@@ -818,6 +822,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     const id = previous?.id ?? crypto.randomUUID();
     const engineOnly = scopedPractice || freeContinuation;
     const followLine = theory && !freeContinuation;
+    if(followLine) setPendingSan(san);
     setBusy(true);
     try {
       // Reuse the first event id so corrections never change the saved result.
@@ -839,6 +844,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         : (grade==="error" ? "Ошибка" : "Без очка")+" · лучше "+suggestion;
       setFeedback({id:++feedbackId.current,grade,text:san+" · "+label});
       if (!r.correct) {
+        if(followLine) setTries(old=>[...old,{ply:path.length,san,reply:grade==="best"?
+          "Stockfish тоже выбрал этот ход. А как здесь играют в нашей линии?" :
+          "В нашей линии другой ход. Попробуй ещё раз."}]);
         retry.current = previous ?? {id};
         setAssisted(true);
         setHadHelp(true);
@@ -867,7 +875,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     } catch (e) {
       if (moveSession === session.current) fail(e);
     } finally {
-      if (moveSession === session.current) setBusy(false);
+      if (moveSession === session.current) {setPendingSan(undefined);setBusy(false);}
     }
   }
   async function saveLine() {
@@ -1290,7 +1298,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               </div>
               <div><strong>Что проверить</strong><p>{lessonInfo.trap}</p></div>
               </div></details>
-              {sideTab==="coach" && <CoachThread lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
+              {sideTab==="coach" && <CoachThread pending={running && busy ? pendingSan : undefined} tries={tries} lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
             </> : <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />}
           </div>
           <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>
@@ -1471,6 +1479,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             </p>
           </div>
           </div>
+          {sideTab==="coach" && lessonInfo && running && <MoveComposer key={lineId} fen={fen}
+            waiting={at(path).turn()!==rep.color} busy={busy || rep.id!==selected} onMove={move}/>}
         </section>
         {training && resources}
         </div>
