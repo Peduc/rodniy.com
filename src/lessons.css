@@ -159,6 +159,7 @@ dialog.line-picker button:hover {
   background: #8883;
 }
 .line-list b {
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 .line-list strong {
@@ -344,11 +345,11 @@ dialog.line-picker button:hover {
 .line-list {
   --indent: 20px;
 }
-.line-list button[data-depth="1"] {
-  padding-left: calc(10px + var(--indent));
+.line-list button[data-depth="1"] > span {
+  padding-left: var(--indent);
 }
-.line-list button[data-depth="2"] {
-  padding-left: calc(10px + var(--indent) * 2);
+.line-list button[data-depth="2"] > span {
+  padding-left: calc(var(--indent) * 2);
 }
 .branch-from {
   display: inline-block;
