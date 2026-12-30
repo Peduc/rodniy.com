@@ -2384,10 +2384,6 @@ main:has(.library-controls) .page-title .eyebrow { display:none; }
   .branch-grid { line-height:1.25; }
 }
 
-.lesson-focus { display:grid; gap:14px; font-size:14px; }
-.lesson-focus p { margin:4px 0 0; line-height:1.5; color:var(--muted); }
-.lesson-focus button,.lesson-next button { padding:8px 12px; font-size:13px; }
-.lesson-focus button { margin-top:10px; }
 .lesson-next { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:18px 0 8px; }
 
 .branch-heading { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:6px; margin-bottom:8px; }

@@ -180,12 +180,55 @@ dialog.line-picker button:hover {
   color: inherit;
   text-underline-offset: 3px;
 }
+.lesson-details {
+  --text-inset: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: color-mix(in srgb, currentColor 64%, var(--muted));
+  overflow-wrap: anywhere;
+}
 .lesson-details summary {
   cursor: pointer;
-  font-size: 13px;
-  color: var(--muted);
-  padding: 4px 0 10px;
+  list-style: none;
+  position: relative;
+  padding: 4px 0 8px var(--text-inset);
+  font-weight: 500;
 }
+.lesson-details summary::-webkit-details-marker {display: none}
+.lesson-details summary::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 11px;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.lesson-details[open] summary::before {transform: translateY(-2px) rotate(45deg)}
+.lesson-details .lesson-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 6px 14px var(--text-inset);
+}
+.lesson-details .lesson-focus strong {font-weight: 600}
+.lesson-details .lesson-focus p {
+  margin: 2px 0 0;
+  font: inherit;
+  color: inherit;
+}
+.lesson-details .lesson-focus button {
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+.lesson-details .lesson-focus button:hover {background: #8882}
 .coach-thread {
   padding: 0 3px 4px;
 }
