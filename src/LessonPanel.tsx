@@ -261,6 +261,7 @@ export function CoachThread({
   tries,
   typing,
   ideas,
+  reactions,
   pending,
 }: {
   lesson: Lesson;
@@ -271,7 +272,8 @@ export function CoachThread({
   pending?: string;
   typing:boolean;
   ideas:number[];
-  tries: { ply: number; san: string; reply: string }[];
+  reactions:Record<number,string>;
+  tries: { ply: number; san: string; optimal:boolean; reply: string }[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   const moves = lesson.san.split(" ");
@@ -305,7 +307,10 @@ export function CoachThread({
               .filter((t) => t.ply === i)
               .map((t, index) => (
                 <div key={index}>
-                  <p className="my-move">{numbered(t.san, i)}</p>
+                  <div className="graded-reply" data-optimal={t.optimal}>
+                    <p className="my-move">{numbered(t.san, i)}</p>
+                    <span>{t.optimal?"Оптимальный":"Неоптимальный ход"}</span>
+                  </div>
                   <p className="thought">{t.reply}</p>
                 </div>
               ))}
@@ -313,7 +318,7 @@ export function CoachThread({
               Тренер печатает<span aria-hidden="true"><i/><i/><i/></span>
             </p>}
             {(ideas.includes(i) || !active && ply>i) && <p className="thought">{note}</p>}
-            {ply > i && <p className="my-move">{numbered(san, i)}</p>}
+            {ply > i && <p className="my-move">{numbered(san, i)}{reactions[i] && <span className="coach-reaction">{reactions[i]}</span>}</p>}
           </div>
         );
       })}
@@ -340,10 +345,12 @@ export function MoveComposer({
   waiting,
   busy,
   onMove,
+  onEdit,
 }: {
   fen: string;
   waiting: boolean;
   busy: boolean;
+  onEdit:()=>void;
   onMove: (move: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState("");
@@ -379,6 +386,7 @@ export function MoveComposer({
           aria-invalid={invalid}
           value={draft}
           onChange={(e) => {
+            onEdit();
             setDraft(e.target.value);
             setInvalid(false);
           }}

@@ -15,7 +15,7 @@ export function CoachDelay({value,save}:{value:number;save:(n:number)=>void}) {
       onChange={e=>setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}/>
-    <small>Затем тренер печатает 2 секунды. Успеешь сделать ход — подсказка не появится.</small>
+    <small>Ввод прерывает подсказку. Через 10 секунд тишины тренер снова печатает 4 секунды.</small>
   </label>;
 }
 

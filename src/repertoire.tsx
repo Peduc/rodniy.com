@@ -148,10 +148,12 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const feedbackId=useRef(0);
   const returningWithHelp=useRef(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [edit,setEdit]=useState<{ply:number;session:number;revision:number}>();
+  const [reactions,setReactions]=useState<Record<number,string>>({});
   const [typing,setTyping]=useState(false);
   const [ideas,setIdeas]=useState<number[]>([]);
   const [pendingSan,setPendingSan]=useState<string>();
-  const [tries,setTries]=useState<{ply:number;san:string;reply:string}[]>([]);
+  const [tries,setTries]=useState<{ply:number;san:string;optimal:boolean;reply:string}[]>([]);
   const [replay,setReplay]=useState<string[]>([]);
   const [autoPlay,setAutoPlay]=useState(false);
   const [exploring, setExploring] = useState(false);
@@ -293,6 +295,8 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
     setIdeas([]);
     setTyping(false);
     setTries([]);
+    setEdit(undefined);
+    setReactions({});
     setReplay([]);
     setAutoPlay(false);
     setPaused(null);
@@ -418,10 +422,10 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
       send=window.setTimeout(()=>{
         setTyping(false);
         setIdeas(old=>[...old,ply]);
-      },2000);
-    },coachDelay*1000);
+      },4000);
+    },edit?.ply===ply && edit.session===turnSession ? 10000 : coachDelay*1000);
     return ()=>{window.clearTimeout(start);window.clearTimeout(send)};
-  },[waitingForAnswer,turnSession,ply,coachDelay,lineId]);
+  },[waitingForAnswer,turnSession,ply,coachDelay,lineId,edit]);
   async function showHint(){
     if (hint) {setHint(false);return;}
     const id=++hintRequest.current;
@@ -860,7 +864,12 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
         setRep((old:any)=>({...old,recalled:[...old.recalled,{line_id:lineId,position:key,played:m}]}));
       }
       if (followLine) {
-        if (r.correct) setResults([...results,previous ? "error" : "book"]);
+        if (r.correct) {
+          setResults([...results,previous ? "error" : "book"]);
+          const icons=["❤️","🔥","👍","👏","⭐"];
+          const icon=icons[Math.floor(Math.random()*icons.length)];
+          setReactions(old=>({...old,[ply]:icon}));
+        }
       } else if (!previous) setResults([...results,grade]);
       const suggestion = r.assessment.best;
       const label = r.correct ? (previous ? "Исправлено · без очка" : gradeLabel[grade])
@@ -868,8 +877,8 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
         : (grade==="error" ? "Ошибка" : "Без очка")+" · лучше "+suggestion;
       setFeedback({id:++feedbackId.current,grade,text:san+" · "+label});
       if (!r.correct) {
-        if(followLine) setTries(old=>[...old,{ply:path.length,san,reply:grade==="best"?
-          "Stockfish тоже выбрал этот ход. А как здесь играют в нашей линии?" :
+        if(followLine) setTries(old=>[...old,{ply:path.length,san,optimal:grade==="best",reply:grade==="best"?
+          "Хороший ход, Stockfish тоже его выбрал. Но сейчас мы учим другую линию." :
           "В нашей линии другой ход. Попробуй ещё раз."}]);
         retry.current = previous ?? {id};
         setAssisted(true);
@@ -921,7 +930,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
       result.set(l.id,lessonProgress(rep.id,rep.color,l,rep.recalled??[]));
     return result;
   },[rep]);
-  const activeProgress=mastery.get(lineId);
+
   if (!rep)
     return (
       <div className="repertoire-loading" aria-busy="true">
@@ -1023,24 +1032,16 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
       </select>
     </>
   );
+  const turnText = pendingReply?.path === path.join(" ")
+    ? "За соперника: "+playUci(new Chess(fen),pendingReply.uci).san
+    : at(path).turn()!==rep.color ? "Ход соперника" : busy ? "Проверяем ход…" : "Ваш ход";
   const branchStatus = (
       <section className="branch-status" aria-label="Текущая ветка">
         <div>
           <small>{problem ? `Развилка ${problemIndex+1} из ${problems.length}` : theory ? "Теория" : "Вариант"}</small>
           <strong>{problem ? `Ошибок в партиях · ${problem.errors}/${problem.analyzed}` : scopedPractice ? `${rep.name} · ${personalPractice ? "Мои партии" : source === "engine" ? "Stockfish" : "Lichess"}` : line?.name.replace(/^Разбор: /,"") || rep.name}</strong>
-          <span>
-            {running
-              ? busy || (at(path).turn()!==rep.color && !pendingReply)
-                ? "Компьютер думает…"
-                : pendingReply?.path === path.join(" ") ? `Передвиньте за соперника: ${playUci(new Chess(fen), pendingReply.uci).san}` : "Ваш ход"
-              : "Разбор ветки"}
-          </span>
         </div>
-        {theory && activeProgress ? <div className="lesson-progress">
-          <small>Без подсказок</small>
-          <strong>{activeProgress.percent}%</strong>
-          <progress aria-label="Отработано без подсказок" value={activeProgress.done} max={activeProgress.total||1}/>
-        </div> : <div className="branch-frequency">
+        {!theory && <div className="branch-frequency">
           <small>Последний ход · Lichess</small>
           {branchStats?.path === path.join(" ") && branchStats.move ? (
             <>
@@ -1196,14 +1197,13 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
             tools={{
               caption: (
                 <div className="board-top">
+                  {running && <span className="turn-text">{turnText}</span>}
                   {feedback ? <span role="status" className="stockfish-feedback" data-grade={feedback.grade}>{feedback.text}</span> : <>
-                  <span>
+                  {!running && <span>
                     {finding ? "Ищем развилки…" : training
-                      ? running
-                        ? freeContinuation ? "Разбор с компьютером" : "Тренировка идёт"
-                        : exploring ? "Ручной разбор" : path.length && path.join(" ") === entryPath.join(" ") ? "Стартовая позиция" : "Готовы к практике?"
+                      ? exploring ? "Ручной разбор" : path.length && path.join(" ") === entryPath.join(" ") ? "Стартовая позиция" : "Готовы к практике?"
                       : "Исследование позиции"}
-                  </span>
+                  </span>}
                   <span className={"training-state " + state(record)}>
                     {labels[state(record)]}
                   </span>
@@ -1325,7 +1325,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
               </div>
               <div><strong>Что проверить</strong><p>{lessonInfo.trap}</p></div>
               </div></details>
-              {sideTab==="coach" && <CoachThread ideas={ideas} typing={typing} pending={running && busy ? pendingSan : undefined} tries={tries} lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
+              {sideTab==="coach" && <CoachThread reactions={reactions} ideas={ideas} typing={typing} pending={running && busy ? pendingSan : undefined} tries={tries} lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
             </> : <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />}
           </div>
           <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>
@@ -1506,7 +1506,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
             </p>
           </div>
           </div>
-          {sideTab==="coach" && lessonInfo && running && <MoveComposer key={lineId} fen={fen}
+          {sideTab==="coach" && lessonInfo && running && <MoveComposer onEdit={()=>setEdit(old=>({ply,session:turnSession,revision:(old?.revision??0)+1}))} key={lineId} fen={fen}
             waiting={at(path).turn()!==rep.color} busy={busy || rep.id!==selected} onMove={move}/>}
         </section>
         {training && resources}

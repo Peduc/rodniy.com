@@ -157,7 +157,7 @@ const settingsSchema = z
 api.get("/settings", (req, res) =>
   res.json({
     analysis: setting("analysis", defaults),
-    coachDelay: setting("coachDelay", 15),
+    coachDelay: setting("coachDelay", 60),
     owner: setting("owner", ""),
     lichessConfigured: !!process.env.LICHESS_TOKEN,
     sync: syncPlan(),

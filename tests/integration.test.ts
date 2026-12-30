@@ -455,7 +455,7 @@ test("practice marker needs a full game prefix for the learner's color", async (
 test("the coach delay persists independently of analysis settings",async()=>{
   await request("/login",{password:process.env.OWNER_PASSWORD});
   const original=(await request("/settings")).data;
-  assert.equal(original.coachDelay,15);
+  assert.equal(original.coachDelay,60);
   assert.equal((await request("/settings/coach-delay",{seconds:7},"PUT")).status,200);
   assert.ok((await request("/settings/coach-delay",{seconds:-1},"PUT")).status>=400);
   const saved=(await request("/settings")).data;
