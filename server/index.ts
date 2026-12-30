@@ -1,4 +1,5 @@
 import { registerLedger } from "./ledger.ts";
+import { registerTravel } from "./travel.ts";
 import { earnsPoint, isBookMove } from "../shared/move-grade.ts";
 import { assessMove, coachSearch, gradeEngineMove, hintSquare } from "./assess.ts";
 import { gunzip } from "node:zlib";
@@ -656,6 +657,7 @@ api.get("/export", async (req, res) => {
   await pipeline(exportRows(), res);
 });
 registerLedger(app, api);
+registerTravel(app, api);
 app.use("/chess/api", api);
 for (const icon of ["favicon.ico", "apple-touch-icon.png"]) {
   app.get("/" + icon, (_req, res) => res.sendFile(resolve("dist/chess", icon)));
