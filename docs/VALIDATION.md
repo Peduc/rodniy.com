@@ -4,7 +4,7 @@ Date: 2026-10-30. Environment: macOS arm64, Node 26.3.1. Production target: Node
 
 ## Automated
 
-`npm run build`: TypeScript check and Vite production build passed. Browser JS approximately 319 kB / 100 kB gzip; Stockfish stays on the server. Root static redirect and CNAME generated in `dist`.
+`npm run build`: TypeScript check and Vite production build passed. Browser JS approximately 319 kB / 100 kB gzip; Stockfish stays on the server. Root application entry point and CNAME generated in `dist`.
 
 `npm test`: **16 tests passed**, including:
 
@@ -20,7 +20,7 @@ Date: 2026-10-30. Environment: macOS arm64, Node 26.3.1. Production target: Node
 - transpositions, castling and en-passant identity distinctions;
 - assisted recall separation and spaced intervals;
 - nested PGN variations and branch comments;
-- root → `/chess/` redirect without a loop;
+- root and `/chess/` both load the trainer;
 - authenticated HTTP PGN import → **real Stockfish** analysis → forced-mate error → review → export;
 - legal repertoire alternatives, duplicate-event idempotence, persistent progress and PGN export;
 - **real Stockfish** black-to-move forced mate, legal PV, terminal response and exact cache reuse.

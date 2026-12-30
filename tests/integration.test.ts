@@ -29,16 +29,21 @@ async function request(path: string, body?: any, method?: string) {
     cookie = r.headers.get("set-cookie")!.split(";")[0];
   return { status: r.status, data: await r.json() };
 }
-test("root redirects once and chess page serves a real application", async () => {
+test("root and legacy chess URL serve the same trainer", async () => {
   const origin = base.replace("/chess/api", "");
   const root = await fetch(origin + "/", { redirect: "manual" });
-  assert.equal(root.status, 302);
-  assert.equal(root.headers.get("location"), "/chess/");
+  assert.equal(root.status, 200);
   const bare = await fetch(origin + "/chess", { redirect: "manual" });
   assert.equal(bare.status, 302);
   const page = await fetch(origin + "/chess/");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Rodniy \/ Chess/);
+  const html = await page.text();
+  assert.equal(await root.text(), html);
+  assert.match(html, /Rodniy \/ Chess/);
+  const tracker = await fetch(origin + "/tricount/");
+  assert.equal(tracker.status, 200);
+  assert.match(await tracker.text(), /tricount\/start\.js/);
+  assert.equal((await fetch(base + "/ledger/ui")).status, 401);
 });
 test("private API, authenticated PGN import, real Stockfish worker, review, export and deduplication", async () => {
   assert.equal((await request("/games")).status, 401);
@@ -372,7 +377,7 @@ test("rush counts real positions and persists idempotent learning results", asyn
 });
 
 test("favicon and iPhone icon work at root without a session", async () => {
-  for (const [file,type] of [["favicon.ico","image/"],["apple-touch-icon.png","image/png"],["chess/favicon-32.png","image/png"]]) {
+  for (const [file,type] of [["favicon.ico","image/"],["apple-touch-icon.png","image/png"],["chess/favicon-32.png","image/png"],["chess/favicon.svg","image/svg+xml"]]) {
     const r = await fetch(new URL("/" + file,base));
     assert.equal(r.status,200);
     assert.ok(r.headers.get("content-type")?.startsWith(type));

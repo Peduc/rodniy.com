@@ -1,6 +1,6 @@
 # Rodniy Chess — Родной ход
 
-A Russian-language, single-owner chess study application for **https://rodniy.com/chess/**. The root redirects to `/chess/`. This replaces the previous static portfolio; its Git history remains intact.
+A Russian-language, single-owner chess study application for **https://rodniy.com/chess/**. The root and `/chess/` serve the same application. This replaces the previous static portfolio; its Git history remains intact.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ npm run dev
 
 Open **http://127.0.0.1:5173/chess/** and sign in. In Settings, enter your Chess.com username or upload a PGN. The username identifies which color belongs to you. No personal account or synthetic games are preloaded.
 
-To run the production build locally, set `APP_ORIGIN=http://127.0.0.1:3000`, run `npm run build`, then run `npm start` and `npm run worker`. Open **http://127.0.0.1:3000/**. The server redirects to `/chess/` without a redirect loop.
+To run the production build locally, set `APP_ORIGIN=http://127.0.0.1:3000`, run `npm run build`, then run `npm start` and `npm run worker`. Open **http://127.0.0.1:3000/**. The same trainer is available at `/chess/`.
 
 ## Stack and responsibilities
 
@@ -62,7 +62,7 @@ See [validation evidence](docs/VALIDATION.md), [analysis methodology](docs/METHO
 
 The existing domain is served by GitHub Pages. **GitHub Pages cannot run this backend or worker.** Deploy the whole application to a VPS, then point DNS at it. Do not publish only the browser build and expect import/analysis/training persistence to work.
 
-[VPS runbook](deploy/README.md) includes Docker Compose, Caddy HTTPS, the root redirect, resource caps, backup, rollback and verification. No hosting account has been purchased and no DNS settings have been changed.
+[VPS runbook](deploy/README.md) includes Docker Compose, Caddy HTTPS, the chess homepage, resource caps, backup, rollback and verification. No hosting account has been purchased and no DNS settings have been changed.
 
 ## Important scope boundaries
 

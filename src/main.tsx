@@ -1,3 +1,4 @@
+import { FinanceLink } from "./FinanceLink";
 import { MobileNav } from "./MobileNav";
 import { OpeningRush } from "./rush";
 import React, { useEffect, useState } from "react";
@@ -153,7 +154,7 @@ function App() {
       <div className="login">
         <div className="login-art">
           <div className="brand">
-            <span>♞</span> Rodniy / Chess
+            <img className="brand-icon" src="/chess/favicon.svg?v=3" alt="" /> Rodniy / Chess
           </div>
           <h1>
             Каждая партия —<br />
@@ -225,7 +226,7 @@ function App() {
     <div className="layout">
       <aside>
         <button className="brand" onClick={() => navigate("overview")}>
-          <span>♞</span>
+          <img className="brand-icon" src="/chess/favicon.svg?v=3" alt="" />
           <div>
             Rodniy / Chess<small>Шахматная мастерская</small>
           </div>
@@ -244,6 +245,7 @@ function App() {
             </button>
           ))}
         </nav>
+        <FinanceLink />
         <div className="sidebar-bottom">
           <span className="small-dot" /> Личное пространство
           <p>{settings?.owner || "Аккаунт ещё не подключён"}</p>

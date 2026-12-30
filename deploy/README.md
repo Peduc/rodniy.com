@@ -41,7 +41,7 @@ Tests override the database path with unique temporary files, and do not touch p
 docker compose up -d proxy
 ```
 
-Caddy obtains certificates automatically when DNS and ports are correct. Its certificate storage is persistent. The Caddyfile redirects `/` to `/chess/` with HTTP 308; the Node fallback redirects with 302. `www.rodniy.com` redirects to the apex hostname.
+Caddy obtains certificates automatically when DNS and ports are correct. Its certificate storage is persistent. Caddy forwards both `/` and `/chess/` to the same Node application. Existing installations with a root redirect need a separate Caddy reload to keep the root URL. `www.rodniy.com` redirects to the apex hostname.
 
 4. Verify:
 
@@ -51,7 +51,7 @@ curl -I https://rodniy.com/chess/
 curl https://rodniy.com/chess/api/games
 ```
 
-Expected: root redirect to `/chess/`, application 200, unauthenticated API 401. Sign in from a browser; import one short PGN; verify analysis and replay; complete a training branch; reload on another device and verify progress. Test Lichess with a valid token and Chess.com from the VPS network.
+Expected: root and `/chess/` both 200, unauthenticated API 401. Sign in from a browser; import one short PGN; verify analysis and replay; complete a training branch; reload on another device and verify progress. Test Lichess with a valid token and Chess.com from the VPS network.
 
 5. Run `npm run check:providers -- USERNAME` inside the web container. If Chess.com returns a challenge/403, keep PGN upload available and contact provider support; do not scrape protected pages or bypass challenges.
 

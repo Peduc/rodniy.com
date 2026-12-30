@@ -10,7 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "server": "node --env-file-if-exists=.env --import tsx server/index.ts",
     "worker": "node --env-file-if-exists=.env --import tsx server/worker.ts",
-    "build": "tsc --noEmit && vite build && node scripts/redirect.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/static-root.mjs",
     "test": "node --import tsx --test tests/*.test.ts",
     "start": "node --env-file-if-exists=.env --import tsx server/index.ts",
     "benchmark": "node --import tsx scripts/benchmark.ts",

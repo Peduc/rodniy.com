@@ -1,3 +1,4 @@
+import { FinanceLink } from "./FinanceLink";
 import { useRef } from "react";
 
 const shortcuts = [
@@ -32,6 +33,7 @@ export function MobileNav({ tab, tabs, navigate, logout }: {
         <div className="panel-heading"><strong>Ещё</strong><button aria-label="Закрыть" onClick={() => menu.current?.close()}>×</button></div>
         {extra.map(([id,label,icon]) => <button key={id} aria-current={tab === id ? "page" : undefined}
           onClick={() => { menu.current?.close(); navigate(id); }}><span aria-hidden="true">{icon}</span>{label}</button>)}
+        <FinanceLink onClick={() => menu.current?.close()} />
         <button onClick={() => { menu.current?.close(); logout(); }}>Выйти из аккаунта</button>
       </div>
     </dialog>

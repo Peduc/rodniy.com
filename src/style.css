@@ -158,6 +158,7 @@ hr {
   min-height: 100vh;
 }
 aside {
+  overflow-y: auto;
   background: #fcfcf8;
   border-right: 1px solid var(--line);
   padding: 30px 18px 24px;
@@ -179,11 +180,7 @@ aside {
   font-weight: 750;
   letter-spacing: 1.1px;
 }
-.brand > span {
-  font-size: 40px;
-  line-height: 1;
-  color: #2d5645;
-}
+.brand-icon { width: 38px; height: 38px; }
 .brand small {
   display: block;
   font-weight: 400;
@@ -237,8 +234,22 @@ nav button.active:before {
   left: 18px;
   border-radius: 3px;
 }
+.finance-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 13px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  border-radius: 9px;
+}
+.finance-link span { margin-left: auto; font-size: 17px; }
+.finance-link:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 10%, transparent); }
+aside > .finance-link { margin: auto 0 8px; }
+.mobile-menu .finance-link { min-height: 50px; padding: 0 14px; gap: 16px; font-size: 16px; }
 .sidebar-bottom {
-  margin-top: auto;
   padding: 20px 12px 0;
   border-top: 1px solid var(--line);
   font-size: 11px;
@@ -956,9 +967,7 @@ tbody tr:hover {
   .brand {
     font-size: 12px;
   }
-  .brand > span {
-    font-size: 32px;
-  }
+  .brand-icon { width: 32px; height: 32px; }
   nav button {
     font-size: 11px;
     gap: 6px;
@@ -1245,7 +1254,7 @@ tbody tr:hover {
   ) {
   background: transparent;
 }
-[data-theme="dark"] :is(.brand > span, .login-art h1 em) {
+[data-theme="dark"] .login-art h1 em {
   color: #b4ce91;
 }
 [data-theme="dark"]
@@ -2030,7 +2039,7 @@ html {
 }
 @media(max-width:420px) {
   header .breadcrumb { font-size:0; }
-  header .breadcrumb::before { content:"♞ Rodniy / Chess"; color:var(--mobile-ink); font-size:16px; }
+  header .breadcrumb::before { content:"Rodniy / Chess"; padding-left:30px; display:inline-flex; align-items:center; height:24px; background:url("/favicon.svg?v=3") left center/24px no-repeat; color:var(--mobile-ink); font-size:16px; }
   header .breadcrumb span { display:none; }
   .login-art,.login-form { padding:20px; }
   .login-art h1 { font-size:28px; margin-top:20px; }

@@ -5,5 +5,5 @@
 - **React / React DOM**: MIT. https://github.com/facebook/react.
 - **Express, Vite, TypeScript, tsx, Zod, Prettier**: their upstream permissive licenses remain in installed packages; exact resolved versions are in `package-lock.json`.
 - **Lichess chess-openings**: CC0-1.0. https://github.com/lichess-org/chess-openings. Only selected canonical opening sequences are included, with editorial Russian notes authored for this application.
-- The board uses standard Unicode chess glyphs rendered by the system font. No Chess.com or Lichess proprietary piece artwork, sounds or brand assets are copied. CSS board styling is original.
+- Board pieces by Cburnett, CC BY-SA 3.0. The app icon adapts the white knight with new colors, scale and background under the same license. See public/pieces/cburnett/credits.html. No Chess.com or Lichess proprietary piece artwork, sounds or brand assets are copied. CSS board styling is original.
 - Chess.com and Lichess are external services. This application is independent of and not endorsed by either service. Provider data retains its provider attribution; human-game statistics are never presented as engine evaluations.

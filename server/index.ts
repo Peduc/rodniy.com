@@ -660,7 +660,7 @@ app.use("/chess/api", api);
 for (const icon of ["favicon.ico", "apple-touch-icon.png"]) {
   app.get("/" + icon, (_req, res) => res.sendFile(resolve("dist/chess", icon)));
 }
-app.get("/", (req, res) => res.redirect(302, "/chess/"));
+app.get(["/", "/index.html"], (_req, res) => res.sendFile(resolve("dist/chess/index.html")));
 app.get("/chess", (req, res) => res.redirect(302, "/chess/"));
 app.use("/chess", express.static(resolve("dist/chess")));
 app.get("/health", (req, res) => res.json({ ok: true }));
