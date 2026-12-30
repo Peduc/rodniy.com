@@ -44,10 +44,14 @@ test("root and legacy chess URL serve the same trainer", async () => {
   assert.equal(tracker.status, 200);
   const finance = await tracker.text();
   assert.ok(finance.includes('href="/">') || finance.includes('href="/" '));
-  assert.ok(finance.includes('href="/tricount/dollar.svg"'));
-  const icon = await fetch(origin + "/tricount/dollar.svg");
-  assert.match(icon.headers.get("content-type") || "", /image\/svg\+xml/);
-  assert.match(await icon.text(), /stroke="white"/);
+  assert.ok(finance.includes('href="/tricount/sverka-32.png"'));
+  const icon = await fetch(origin + "/tricount/sverka-32.png");
+  assert.match(icon.headers.get("content-type") || "", /image\/png/);
+  assert.equal(Buffer.from(await icon.arrayBuffer()).readUInt32BE(16), 32);
+  assert.doesNotMatch(finance, /rodniy-switch/);
+  const mark = await (await fetch(origin + "/tricount/sverka.svg")).text();
+  assert.match(mark, /#FF806F/);
+  assert.match(mark, /#64CDFF/);
   assert.match(finance, /tricount\/start\.js/);
   assert.equal((await fetch(base + "/ledger/ui")).status, 401);
 });
