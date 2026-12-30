@@ -382,3 +382,19 @@ dialog.line-picker button:hover {
     --indent: 12px;
   }
 }
+
+.practice-page .practice-toolbar > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 108px;
+  min-width: 0;
+  padding-inline: 0;
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  .practice-page .practice-toolbar > button {
+    flex-basis: 44px;
+  }
+}
