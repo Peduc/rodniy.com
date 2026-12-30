@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { courseEntry, type Lesson } from "../shared/curriculum";
-import { lessonSource } from "../shared/lesson-source";
+import { lessonSource, lessonBranch } from "../shared/lesson-source";
 import { trainerNotes } from "../shared/trainer-notes";
 import { api } from "./api";
 
@@ -193,12 +193,17 @@ export function LessonPicker({
         </div>
         <div className="line-list">
           {shown.map((l) => {
+            const branch = lessonBranch(l.id);
+            const parent =
+              branch && lines.findIndex((line) => line.id === branch.parentId);
+            const nested = branch && parent !== undefined && parent >= 0;
             const lesson = info(l),
               done = studied(l),
               real = played?.includes(l.id);
             return (
               <button
                 key={l.id}
+                data-depth={nested ? branch.depth : 0}
                 aria-current={l.id === current}
                 disabled={disabled}
                 onClick={() => {
@@ -211,12 +216,26 @@ export function LessonPicker({
                   <small>
                     {lessonSource(lesson)} · {mastery.get(l.id)?.percent}%
                   </small>
+                  {nested && (
+                    <span className="branch-from">
+                      Из линии {parent + 1} ·{" "}
+                      {numbered(
+                        lesson.san.split(" ")[branch.split],
+                        branch.split,
+                      )}
+                    </span>
+                  )}
                   <strong>{lesson.name}</strong>
                   <span className="line-score">
-                    {lesson.san
-                      .split(" ")
-                      .map((m, i) => (i % 2 ? m : numbered(m, i)))
-                      .join(" ")}
+                    {lesson.san.split(" ").map((m, i) => {
+                      const san = i % 2 ? m : numbered(m, i);
+                      return (
+                        <span key={i}>
+                          {i > 0 ? " " : ""}
+                          {nested && i === branch.split ? <em>{san}</em> : san}
+                        </span>
+                      );
+                    })}
                   </span>
                 </span>
                 <i

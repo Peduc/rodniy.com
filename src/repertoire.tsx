@@ -7,6 +7,7 @@ import { reviewGuide } from "../shared/review-guide";
 import { lessonOffset, lessonProgress, lessonSeries, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
 import { openingCoverage } from "../shared/coverage";
 import { trainerNotes } from "../shared/trainer-notes";
+import { authorOrder, preferredLesson } from "../shared/lesson-source";
 import { courseEntry } from "../shared/curriculum";
 import { CoachThread, LessonPicker, LessonSource } from "./LessonPanel";
 import { drawLesson, repertoireReply, continuationLine } from "../shared/training-choice";
@@ -55,7 +56,7 @@ function mixedLesson(rep:any) {
     const stored=JSON.parse(localStorage.getItem(key)||"[]");
     if(Array.isArray(stored))recent=stored;
   } catch {}
-  const pick=drawLesson(lines.map((l:any)=>l.id),recent);
+  const pick=drawLesson(lines.map((l:any)=>l.id),recent,Math.random,preferredLesson);
   try {localStorage.setItem(key,JSON.stringify(pick.recent))} catch {}
   return lines.find((l:any)=>l.id===pick.id);
 }
@@ -99,6 +100,12 @@ function SeriesLength({ value, videoMoves, onChange }: {
   </div>;
 }
 
+function PlaybackIcon({pause=false}:{pause?:boolean}) {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style={{verticalAlign:"middle"}} fill="currentColor">
+    <path d={pause ? "M3 2h4v12H3zM9 2h4v12H9z" : "M3 1.5v13L14 8z"}/>
+  </svg>;
+}
+
 type OpeningChoice = { id: string; name: string; color: "w" | "b" };
 
 export function Repertoire({ training, target, fail, navigate }: any) {
@@ -118,6 +125,9 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const [paused,setPaused]=useState<{path:string[];running:boolean;free:boolean;assisted:boolean;feedback:typeof feedback}|null>(null);
   const retry = useRef<{id:string} | null>(null);
   const feedbackId=useRef(0);
+  const returningWithHelp=useRef(false);
+  const [replay,setReplay]=useState<string[]>([]);
+  const [autoPlay,setAutoPlay]=useState(false);
   const [exploring, setExploring] = useState(false);
   const [freeContinuation, setFreeContinuation] = useState(false);
   const [sideTab, setSideTab] = useState("moves");
@@ -253,6 +263,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     if (!training) {entryApplied.current = null; setTheoryStart(null);}
   }, [training]);
   function resetFeedback(){
+    setReplay([]);
+    setAutoPlay(false);
     setPaused(null);
     feedbackId.current++;
     retry.current=null;
@@ -376,11 +388,12 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }
   useEffect(() => {
     setHint(false);
-    setAssisted(false);
+    setAssisted(returningWithHelp.current);
+    returningWithHelp.current=false;
   }, [key, rep?.id]);
   useEffect(() => {
     let cancelled = false;
-    if (!training || (theory && running && sideTab!=="people")) return;
+    if (!training || (theory && (running || exploring) && sideTab!=="people")) return;
     setExplorerLoading(true);
     setExplorerError("");
     const timer = setTimeout(
@@ -406,7 +419,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [fen, rs, ss, training,theory,running,sideTab]);
+  }, [fen, rs, ss, training,theory,running,exploring,sideTab]);
   useEffect(() => {
     let cancelled = false;
     if (!training || theory || !path.length) {
@@ -629,7 +642,20 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     }, 100);
     return () => clearTimeout(timer);
   }, [running, path.join(" "), busy, selected, rep?.id, movement, pendingReply, source, mode]);
-  function explore(nextPath = path) {
+  // Prefer the moves actually played when stepping back through a side line.
+  const future: string[] = [replay, paused?.path, theory && !freeContinuation ? line?.moves : undefined]
+    .find(moves=>moves && moves.length>path.length && path.every((m,i)=>moves[i]===m)) ?? [];
+  const canStep = !!future.length && !busy && rep?.id===selected;
+  useEffect(()=>{
+    if (!autoPlay) return;
+    if (!canStep || running || !exploring) {setAutoPlay(false);return;}
+    const timer = window.setTimeout(()=>setPath(future.slice(0,path.length+1)),1100);
+    return ()=>window.clearTimeout(timer);
+  },[autoPlay,canStep,running,exploring,path,future]);
+
+  function explore(nextPath = path, play=false) {
+    setAutoPlay(play);
+    setReplay(future.length ? future : path);
     if (!paused && (running || results.length)) {
       setPaused({path,running,free:freeContinuation,assisted,feedback});
     }
@@ -646,10 +672,21 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     setPath(nextPath);
     setMessage("Ручной разбор. Ходы здесь не меняют счёт серии.");
   }
+  // Looking ahead is allowed in review, but can't earn unaided recall.
+  useEffect(()=>{
+    if (paused?.running && !paused.assisted && theory && path.length>paused.path.length &&
+        paused.path.every((m,i)=>path[i]===m) && line?.moves[paused.path.length]===path[paused.path.length]) {
+      setPaused({...paused,assisted:true});
+    }
+  },[paused,theory,path,line]);
+
   function returnToSeries() {
     if (!paused) return;
+    setAutoPlay(false);
+    setReplay([]);
     session.current++;
     feedbackId.current++;
+    returningWithHelp.current = (paused.assisted || !!retry.current) && positionKey(at(paused.path).fen())!==key;
     setPath(paused.path);
     setRunning(paused.running);
     setFreeContinuation(paused.free);
@@ -712,6 +749,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }
   async function move(m: string) {
     if (busy) return;
+    setAutoPlay(false);
     const c = at(path);
     try {
       playUci(c, m);
@@ -864,7 +902,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       }} onTrain={(result: any) => launchPractice({ id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />}
   </>;
   const visibleLength = Math.max(length,results.length);
-  const lessons = rep.lines.filter((l:any)=>courseEntry(l.id));
+  const lessons = rep.lines.filter((l:any)=>courseEntry(l.id)).sort(authorOrder);
   const lessonInfo=theory && !freeContinuation && line ? courseEntry(lineId) : undefined;
   const currentNote=lessonInfo && running && sideTab==="coach" && at(path).turn()===rep.color
     ? trainerNotes[lessonInfo.san.split(" ").slice(0,path.length+1).join(" ")] : undefined;
@@ -987,16 +1025,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
           {openingSelectors}
           {running ? (
             <button disabled={busy && at(path).turn() === rep.color} onClick={() => explore()} aria-label="Пауза">
-              Ⅱ<span> Пауза</span>
+              <PlaybackIcon pause/><span> Пауза</span>
             </button>
           ) : paused ? (
             <button className="primary" onClick={returnToSeries} aria-label="К серии">
-              ▶<span> К серии</span>
+              <PlaybackIcon/><span> К серии</span>
             </button>
           ) : (
             <button className="primary" disabled={finding || busy || !line || rep.id !== selected}
               onClick={start} title="Начать тренировку" aria-label="Старт">
-              ▶<span> Старт</span>
+              <PlaybackIcon/><span> Старт</span>
             </button>
           )}
           <dialog ref={settingsDialog} className="panel practice-settings" aria-labelledby="practice-title">
@@ -1146,24 +1184,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               current={lessonInfo?lineId:""} onPick={l=>playTheory(l)} onRandom={()=>playTheory(mixedLesson(rep))}
               disabled={busy || rep.id!==selected}/>}
           </div>
-          {currentNote && <div className="compact-thought"><strong>Тренер</strong> {currentNote}</div>}
-          {showNextLesson && <button className="primary next-lesson" disabled={busy}
-            onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
-            Следующая ветка →
-          </button>}
-          <div className="board-controls">
-            <button aria-label="В начало и перейти к ручному разбору" disabled={!path.length || busy} onClick={() => explore([])}>
-              ⇤
+          <div className="board-controls" role="group" aria-label="Просмотр ходов">
+            <button aria-label="В начало" title="В начало" disabled={!path.length || busy} onClick={()=>explore([])}>⇤</button>
+            <button aria-label="Ход назад" title="Ход назад" disabled={!path.length || busy} onClick={()=>explore(path.slice(0,-1))}>←</button>
+            <button className="play-moves" aria-label={autoPlay?"Остановить просмотр":"Проиграть ходы"} title={autoPlay?"Остановить просмотр":"Проиграть ходы"}
+              disabled={!autoPlay && !canStep} onClick={()=>autoPlay ? setAutoPlay(false) : explore(future.slice(0,path.length+1),true)}>
+              <PlaybackIcon pause={autoPlay}/>
             </button>
-            <button
-              aria-label="Отменить последний ход и продолжить вручную"
-              disabled={!path.length || busy}
-              onClick={() => explore(path.slice(0, -1))}
-            >
-              ←
-            </button>
-            {paused ? <button className="primary" onClick={returnToSeries}>К серии</button> : canContinue ? <button className="primary" onClick={()=>playTheory(line,path.length)}>Играть дальше →</button> : problem && problems.length>1 ? <button className="primary" disabled={busy} aria-label="Следующая развилка" onClick={()=>openProblem(problems,(problemIndex+1)%problems.length)}>Дальше →</button> : <span>{path.length} полуходов</span>}
-            <button
+            <button aria-label="Ход вперёд" title="Ход вперёд" disabled={!canStep} onClick={()=>explore(future.slice(0,path.length+1))}>→</button>
+            <button aria-label="В конец" title="В конец" disabled={!canStep} onClick={()=>explore(future)}>⇥</button>
+            <button aria-label="Начать заново" title="Начать заново"
               onClick={() => {
                 if(lessonInfo && theoryStart!==null) return playTheory(line,theoryStart);
                 session.current++;
@@ -1177,12 +1207,18 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 setMessage("");
               }}
             >
-              {problem ? "Заново ↺" : "Начать заново ↺"}
+              ↺
             </button>
           </div>
+          {currentNote && <div className="compact-thought"><strong>Тренер</strong> {currentNote}</div>}
+          {showNextLesson && <button className="primary next-lesson" disabled={busy}
+            onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
+            Следующая ветка →
+          </button>}
+          {!paused && canContinue && <button className="primary" onClick={()=>playTheory(line,path.length)}>Играть дальше →</button>}
+          {!paused && problem && problems.length>1 && <button className="primary" disabled={busy} aria-label="Следующая развилка" onClick={()=>openProblem(problems,(problemIndex+1)%problems.length)}>Дальше →</button>}
           <div className="board-hint-actions">
             {training && !running && (exploring || (path.length > 0 && path.join(" ") !== entryPath.join(" "))) && <>
-              {paused && theory && !paused.free && branchMove && <button onClick={()=>explore([...path,branchMove])}>Ход по теории →</button>}
               <button disabled={rep.id !== selected || at(path).isGameOver()} onClick={resumeComputer}>{paused?"Новая серия с компьютером":"Включить компьютер"}</button>
               <button disabled={!path.length} onClick={saveLine}>Сохранить ветку</button>
             </>}
@@ -1197,16 +1233,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             {running && !scopedPractice && <p className="subtle">Просмотр продолжений учитывается как подсказка.</p>}
             <VariationMap rep={rep} current={path} onSelect={(moves:string[])=>explore(moves)} explorer={explorer} readOnly={running} />
           </section>}
-          {priorities.filter((p) => p.id === selected).length > 0 && (
-            <p className="notice">
-              Связано с вашими ошибками:{" "}
-              {priorities
-                .filter((p) => p.id === selected)
-                .map((p) => `${p.mistakes} позиций в ${p.games} партиях`)
-                .join("; ")}
-              . Режим повторения отдаёт этим веткам приоритет.
-            </p>
-          )}
           <section className="panel">
             <h3>Знание позиции</h3>
             <p>
@@ -1247,13 +1273,13 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               </div>
               <div><strong>Что проверить</strong><p>{lessonInfo.trap}</p></div>
               </div></details>
-              {sideTab==="coach" && <CoachThread lesson={lessonInfo} ply={path.length} start={theoryStart??0} color={rep.color} active={running}/>}
+              {sideTab==="coach" && <CoachThread lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
             </> : <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />}
           </div>
           <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>
-            {(scopedPractice || theory) && <MoveStrip moves={sans(paused?.path ?? path)}
-              index={paused && !path.every((m,i)=>paused.path[i]===m)?-1:path.length}
-              onSelect={n=>{if(!busy) explore((paused?.path ?? path).slice(0,n))}} />}
+            {(scopedPractice || theory) && <MoveStrip moves={sans(exploring && future.length ? future : path)}
+              index={path.length}
+              onSelect={n=>{if(!busy) explore((exploring && future.length ? future : path).slice(0,n))}} />}
             <div hidden={scopedPractice || theory}>
             <label>
               Подготовленный вариант
@@ -1264,7 +1290,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                   chooseLine(e.target.value);
                 }}
               >
-                {rep.lines.map((l: any) => (
+                {[...rep.lines].sort(authorOrder).map((l: any) => (
                   <option key={l.id} value={l.id}>
                     {l.name}
                   </option>
@@ -1519,7 +1545,7 @@ function StudyMap({ rep, selectedLine, onStudy, onTrain }: any) {
   return <section className="panel study-map">
     <div className="panel-heading"><h3>Карта изучения вариантов</h3><span className="subtle">{rep.lines.length} веток</span></div>
     <div className="study-map-grid">
-      {rep.lines.map((line: any, index: number) => {
+      {[...rep.lines].sort(authorOrder).map((line: any) => {
         const c = new Chess();
         const positions = new Set<string>();
         for (const move of line.moves) {

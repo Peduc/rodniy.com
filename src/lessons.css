@@ -271,3 +271,127 @@ dialog.line-picker button:hover {
     margin-right: 4px;
   }
 }
+
+.practice-page .board-controls {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0;
+}
+.practice-page .board-controls button {
+  padding: 0;
+  height: 36px;
+  font-size: 20px;
+  line-height: 1;
+}
+.practice-page .board-controls .play-moves {
+  font-size: 15px;
+}
+.practice-page .board-controls button:disabled {
+  opacity: 0.35;
+}
+.practice-page .trainer-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: clamp(380px, 100svh - 260px, 640px);
+}
+.practice-page .trainer-sidebar > :not(.trainer-tab-body) {
+  flex: none;
+}
+.practice-page .trainer-sidebar .trainer-tab-body {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  height: auto;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+@media (min-width: 851px) {
+  .practice-page > header {
+    height: 44px;
+    margin-bottom: 7px;
+  }
+  .practice-page .practice-toolbar,
+  .practice-page .practice-modes {
+    margin-bottom: 6px;
+  }
+  .practice-page .practice-toolbar > :is(select, button) {
+    height: 38px;
+    padding-block: 0;
+  }
+  .practice-page .practice-modes button {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+  .practice-page .trainer-sidebar {
+    padding: 12px;
+  }
+  .practice-page .trainer-sidebar .trainer-tabs button {
+    padding-block: 7px;
+  }
+  .practice-page .lesson-tracker {
+    margin: 7px 0 6px;
+  }
+  .practice-page .line-trigger {
+    padding-block: 6px;
+  }
+  .practice-page .chess-layout {
+    grid-template-columns: minmax(
+        300px,
+        min(53%, 640px, max(300px, 100dvh - 290px))
+      ) minmax(0, 1fr);
+  }
+}
+@media (max-width: 850px) {
+  .practice-page .trainer-sidebar {
+    height: clamp(410px, 62svh, 540px);
+  }
+  .practice-page .chess-layout {
+    gap: 6px;
+  }
+  .practice-page .board-controls button {
+    height: 44px;
+  }
+}
+.line-list {
+  --indent: 20px;
+}
+.line-list button[data-depth="1"] {
+  padding-left: calc(10px + var(--indent));
+}
+.line-list button[data-depth="2"] {
+  padding-left: calc(10px + var(--indent) * 2);
+}
+.branch-from {
+  display: inline-block;
+  margin-left: 10px;
+  font-weight: 600;
+  font-size: 12px;
+}
+.branch-from::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  border-radius: 0 0 0 4px;
+  margin: 0 5px 2px 0;
+}
+.branch-from,
+.line-score em {
+  color: #185db3;
+}
+.line-score em {
+  font-weight: 700;
+  font-style: normal;
+}
+[data-theme="dark"] :is(.branch-from, .line-score em) {
+  color: #8dc2ff;
+}
+@media (max-width: 520px) {
+  .line-list {
+    --indent: 12px;
+  }
+}

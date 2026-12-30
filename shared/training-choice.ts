@@ -22,10 +22,12 @@ export function continuationLine<T extends { id: string; moves: string[] }>(line
 }
 
 // Draw without replacement, avoiding a repeat across two cycles.
-export function drawLesson(ids:string[], recent:string[], random=Math.random) {
+export function drawLesson(ids:string[], recent:string[], random=Math.random, preferred?:(id:string)=>boolean) {
   const unused=ids.filter(id=>!recent.includes(id));
   const history=unused.length ? recent : [];
-  const pool=unused.length ? unused : ids.filter(id=>id!==recent.at(-1));
+  const candidates=unused.length ? unused : ids.filter(id=>id!==recent.at(-1));
+  const priority=preferred ? candidates.filter(preferred) : [];
+  const pool=priority.length ? priority : candidates;
   const id=pool[Math.floor(random()*pool.length)] ?? ids[0];
   return {id,recent:[...history,id]};
 }
