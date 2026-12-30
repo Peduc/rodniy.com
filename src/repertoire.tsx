@@ -1,4 +1,3 @@
-import { lastMoveText } from "./CoachDelay";
 import { gradeLabel, isBookMove, type Grade } from "../shared/move-grade";
 import type { openingDecisions } from "../shared/decisions";
 import { Decisions } from "./decisions";
@@ -153,7 +152,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const [typing,setTyping]=useState(false);
   const [ideas,setIdeas]=useState<number[]>([]);
   const [pendingSan,setPendingSan]=useState<string>();
-  const [tries,setTries]=useState<{ply:number;san:string;optimal:boolean;reply:string}[]>([]);
+  const [tries,setTries]=useState<{ply:number;san:string;optimal:boolean}[]>([]);
   const [replay,setReplay]=useState<string[]>([]);
   const [autoPlay,setAutoPlay]=useState(false);
   const [exploring, setExploring] = useState(false);
@@ -411,7 +410,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const ply=path.length;
   const waitingForAnswer = theory && !freeContinuation && running && !settingsOpen &&
     rep?.id===selected && !!branchMove && at(path).turn()===rep.color && !ideas.includes(ply) &&
-    pendingSan!==courseEntry(lineId)?.san.split(" ")[ply];
+    !busy;
   const turnSession=session.current;
   useLayoutEffect(()=>{
     setTyping(false);
@@ -850,7 +849,10 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
     const id = previous?.id ?? crypto.randomUUID();
     const engineOnly = scopedPractice || freeContinuation;
     const followLine = theory && !freeContinuation;
-    if(followLine) setPendingSan(san);
+    if (followLine) {
+      setPendingSan(san);
+      setEdit(old => ({ply, session: moveSession, revision: (old?.revision ?? 0) + 1}));
+    }
     setBusy(true);
     try {
       // Reuse the first event id so corrections never change the saved result.
@@ -866,9 +868,11 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
       if (followLine) {
         if (r.correct) {
           setResults([...results,previous ? "error" : "book"]);
-          const icons=["❤️","🔥","👍","👏","⭐"];
-          const icon=icons[Math.floor(Math.random()*icons.length)];
-          setReactions(old=>({...old,[ply]:icon}));
+          if (Math.random() < 0.35) {
+            const icons = ["❤️", "🔥", "👍", "👏", "⭐"];
+            const icon = icons[Math.floor(Math.random() * icons.length)];
+            setReactions(old => ({...old, [ply]: icon}));
+          }
         }
       } else if (!previous) setResults([...results,grade]);
       const suggestion = r.assessment.best;
@@ -877,13 +881,13 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
         : (grade==="error" ? "Ошибка" : "Без очка")+" · лучше "+suggestion;
       setFeedback({id:++feedbackId.current,grade,text:san+" · "+label});
       if (!r.correct) {
-        if(followLine) setTries(old=>[...old,{ply:path.length,san,optimal:grade==="best",reply:grade==="best"?
-          "Хороший ход, Stockfish тоже его выбрал. Но сейчас мы учим другую линию." :
-          "В нашей линии другой ход. Попробуй ещё раз."}]);
+        if (followLine) {
+          setTries(old => [...old, {ply, san, optimal: grade === "best"}]);
+        }
         retry.current = previous ?? {id};
         setAssisted(true);
         setHadHelp(true);
-        setMessage(followLine ? "Для продолжения сыграйте синий ход теории." : "Ошибка засчитана. Попробуйте ещё раз.");
+        setMessage(followLine ? "" : "Ошибка засчитана. Попробуйте ещё раз.");
         return;
       }
       retry.current = null;
@@ -967,7 +971,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const lessonInfo=theory && !freeContinuation && line ? courseEntry(lineId) : undefined;
   const currentNote=lessonInfo && running && sideTab==="coach" && at(path).turn()===rep.color
     ? ideas.includes(ply) ? trainerNotes[lessonInfo.san.split(" ").slice(0,ply+1).join(" ")]
-      : typing ? "печатает…" : lastMoveText(lessonInfo.san.split(" "),ply)
+      : typing ? "печатает…" : undefined
     : undefined;
   const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && lessons.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
@@ -1262,7 +1266,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
               ↺
             </button>
           </div>
-          {currentNote && <div className="compact-thought"><strong>Тренер</strong> {currentNote}</div>}
+          {currentNote && <div className="compact-thought"><strong>Тренер</strong> {currentNote.replace(/\.+$/, "")}</div>}
           {showNextLesson && <button className="primary next-lesson" disabled={busy}
             onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
             Следующая ветка →

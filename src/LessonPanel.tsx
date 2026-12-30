@@ -252,6 +252,20 @@ export function LessonPicker({
   );
 }
 
+function DelayedCoachMessage({ text }: { text: string }) {
+  const [visible, setVisible] = useState(false);
+  const message = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useLayoutEffect(() => {
+    const thread = message.current?.closest(".trainer-tab-body");
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [visible]);
+  return visible ? <p className="thought" ref={message}>{text.trimEnd().replace(/\.+$/, "")}</p> : null;
+}
+
 export function CoachThread({
   lesson,
   ply,
@@ -273,7 +287,7 @@ export function CoachThread({
   typing:boolean;
   ideas:number[];
   reactions:Record<number,string>;
-  tries: { ply: number; san: string; optimal:boolean; reply: string }[];
+  tries: { ply: number; san: string; optimal:boolean }[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   const moves = lesson.san.split(" ");
@@ -302,7 +316,7 @@ export function CoachThread({
         const note = trainerNotes[moves.slice(0, i + 1).join(" ")];
         return (
           <div key={i}>
-            <p className="thought">{lastMoveText(moves,i)}</p>
+            <DelayedCoachMessage text={lastMoveText(moves, i)} />
             {tries
               .filter((t) => t.ply === i)
               .map((t, index) => (
@@ -311,13 +325,13 @@ export function CoachThread({
                     <p className="my-move">{numbered(t.san, i)}</p>
                     <span>{t.optimal?"Оптимальный":"Неоптимальный ход"}</span>
                   </div>
-                  <p className="thought">{t.reply}</p>
+                  {t.optimal && <DelayedCoachMessage text="Stockfish тоже выбрал этот ход. Сейчас мы учим другую линию" />}
                 </div>
               ))}
             {i===ply && active && typing && <p className="thought coach-typing" role="status">
               Тренер печатает<span aria-hidden="true"><i/><i/><i/></span>
             </p>}
-            {(ideas.includes(i) || !active && ply>i) && <p className="thought">{note}</p>}
+            {ideas.includes(i) && note && <p className="thought">{note.trimEnd().replace(/\.+$/, "")}</p>}
             {ply > i && <p className="my-move">{numbered(san, i)}{reactions[i] && <span className="coach-reaction">{reactions[i]}</span>}</p>}
           </div>
         );
@@ -333,7 +347,7 @@ export function CoachThread({
               Соперник · {numbered(moves[moves.length - 1], moves.length - 1)}
             </small>
           )}
-          <p className="thought">{lesson.trap}</p>
+          {lesson.trap && <DelayedCoachMessage key={lesson.id} text={lesson.trap} />}
         </>
       )}
     </div>
@@ -367,6 +381,7 @@ export function MoveComposer({
         if (waiting || busy || !draft.trim()) return;
         const move = notationMove(fen, draft);
         if (!move) {
+          onEdit();
           setInvalid(true);
           return;
         }
@@ -377,7 +392,7 @@ export function MoveComposer({
     >
       {invalid && (
         <div role="alert">
-          Проверь запись и позицию. Нужен один допустимый ход.
+          Проверь запись
         </div>
       )}
       <div className="move-entry">

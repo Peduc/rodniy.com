@@ -567,7 +567,7 @@ button.theme-toggle, button.theme-toggle:hover, [data-theme] button.theme-toggle
 .coach-reaction {
   position:absolute;right:calc(100% - 5px);top:-5px;display:grid;place-items:center;
   border-radius:20px;font-size:15px;background:#e6e6ea;width:28px;height:25px;
-  animation:reaction-pop .2s .7s both;
+  animation:reaction-pop .2s 3s both;
 }
 [data-theme=dark] .coach-reaction {background:#494845}
 @keyframes reaction-pop {from{opacity:0;transform:scale(.5)}to{opacity:1;transform:scale(1)}}
