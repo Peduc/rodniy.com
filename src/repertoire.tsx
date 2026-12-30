@@ -100,6 +100,26 @@ function SeriesLength({ value, videoMoves, onChange }: {
   </div>;
 }
 
+function TrainingMode({value,disabled,hasLessons,onChange}:{
+  value:string;disabled:boolean;hasLessons:boolean;onChange:(mode:string)=>void;
+}) {
+  const [compact,setCompact]=useState(()=>matchMedia("(max-width:680px)").matches);
+  useEffect(()=>{
+    const media=matchMedia("(max-width:680px)");
+    const resize=()=>setCompact(media.matches);
+    media.addEventListener("change",resize);
+    return ()=>media.removeEventListener("change",resize);
+  },[]);
+  return <select aria-label="Режим тренировки" className="training-mode" value={value}
+    disabled={disabled} onChange={e=>onChange(e.target.value)}>
+    {!value && <option value="" disabled>Режим</option>}
+    <option value="theory" disabled={!hasLessons}>Теория</option>
+    <option value="lichess">{compact?"Lichess":"Частые на Lichess"}</option>
+    <option value="personal">{compact?"Партии":"Мои партии"}</option>
+    <option value="errors">Ошибки</option>
+  </select>;
+}
+
 function PlaybackIcon({pause=false}:{pause?:boolean}) {
   return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" style={{verticalAlign:"middle"}} fill="currentColor">
     <path d={pause ? "M3 2h4v12H3zM9 2h4v12H9z" : "M3 1.5v13L14 8z"}/>
@@ -1023,6 +1043,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       {training ? (<>
         <div className="practice-toolbar">
           {openingSelectors}
+          <TrainingMode value={theory && freeContinuation ? "" : currentMode} disabled={rep.id!==selected}
+            hasLessons={lessons.length>0} onChange={switchMode}/>
           {running ? (
             <button disabled={busy && at(path).turn() === rep.color} onClick={() => explore()} aria-label="Пауза">
               <PlaybackIcon pause/><span> Пауза</span>
@@ -1103,11 +1125,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               <button className="primary" onClick={() => settingsDialog.current?.close()}>Готово</button>
             </div>
           </dialog>
-        </div>
-        <div className="practice-modes" role="group" aria-label="Режим тренировки">
-          {[["theory","Теория"],["lichess","Частые на Lichess"],["personal","Мои партии"],["errors","Ошибки"]].map(([id,name])=>
-            <button key={id} aria-pressed={currentMode===id} disabled={rep.id!==selected || (id==="theory" && !lessons.length)}
-              onClick={()=>switchMode(id)}>{name}</button>)}
         </div>
       </>) : <>
       <PageTitle title="Мой репертуар" eyebrow="ДЕБЮТЫ" />

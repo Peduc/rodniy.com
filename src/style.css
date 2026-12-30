@@ -2265,9 +2265,6 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
 .grade-key [data-grade="ok"]::before { background:white; }
 .grade-key [data-grade="error"]::before { background:#df7968; }
 
-.practice-modes { display:flex; gap:4px; margin-bottom:10px; }
-.practice-modes button { min-height:36px; font-size:13px; padding:6px 14px; color:var(--muted); background:transparent; border:0; }
-.practice-modes button[aria-pressed=true] { color:inherit; background:#8882; box-shadow:inset 0 -2px #8cb45d; }
 
 .practice-progress { display:flex; align-items:center; gap:10px; font-size:12px; font-variant-numeric:tabular-nums; }
 .practice-progress .rush-steps { flex:1; max-width:280px; }
@@ -2276,7 +2273,6 @@ dialog.practice-settings { margin:auto; width:min(450px,94vw); max-height:88dvh;
   .practice-page .chess-layout { grid-template-columns:minmax(320px,min(53%,660px,max(340px,100dvh - 284px))) minmax(0,1fr); }
 }
 @media(max-width:550px){
-  .practice-modes button { padding:5px 3px; flex:auto; font-size:12px; }
   .practice-progress { gap:5px; }
   .practice-progress .rush-steps { gap:3px; }
 }

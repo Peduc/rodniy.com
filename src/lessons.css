@@ -304,17 +304,12 @@ dialog.line-picker button:hover {
     height: 44px;
     margin-bottom: 7px;
   }
-  .practice-page .practice-toolbar,
-  .practice-page .practice-modes {
+  .practice-page .practice-toolbar {
     margin-bottom: 6px;
   }
   .practice-page .practice-toolbar > :is(select, button) {
     height: 38px;
     padding-block: 0;
-  }
-  .practice-page .practice-modes button {
-    min-height: 32px;
-    padding-block: 4px;
   }
   .practice-page .trainer-sidebar {
     padding: 12px;
@@ -397,4 +392,36 @@ dialog.line-picker button:hover {
   .practice-page .practice-toolbar > button {
     flex-basis: 44px;
   }
+}
+
+.practice-page .practice-toolbar > .training-mode {
+  flex: 0 0 196px;
+}
+@media (max-width: 680px) {
+  .practice-page .practice-toolbar > .training-mode {
+    flex-basis: 114px;
+  }
+  .practice-page .practice-toolbar > .opening-color {
+    flex-basis: 104px;
+  }
+}
+@media (max-width: 540px) {
+  .layout main.practice-page .practice-toolbar > select {
+    font-size: 13px;
+    padding-inline: 6px 20px;
+    background-position: right 3px center;
+    background-size: 15px;
+  }
+  .practice-page .practice-toolbar > .training-mode {flex-basis: 82px}
+  .practice-page .practice-toolbar > .opening-color {flex-basis: 78px}
+}
+@media (max-width: 359px) {
+  .layout main.practice-page .practice-toolbar > select {
+    font-size: 12px;
+    padding-inline: 4px 14px;
+    background-size: 12px;
+    background-position: right 1px center;
+  }
+  .practice-page .practice-toolbar > .training-mode {flex-basis: 67px}
+  .practice-page .practice-toolbar > .opening-color {flex-basis: 63px}
 }
