@@ -42,7 +42,13 @@ test("root and legacy chess URL serve the same trainer", async () => {
   assert.match(html, /Rodniy \/ Chess/);
   const tracker = await fetch(origin + "/tricount/");
   assert.equal(tracker.status, 200);
-  assert.match(await tracker.text(), /tricount\/start\.js/);
+  const finance = await tracker.text();
+  assert.ok(finance.includes('href="/">') || finance.includes('href="/" '));
+  assert.ok(finance.includes('href="/tricount/dollar.svg"'));
+  const icon = await fetch(origin + "/tricount/dollar.svg");
+  assert.match(icon.headers.get("content-type") || "", /image\/svg\+xml/);
+  assert.match(await icon.text(), /stroke="white"/);
+  assert.match(finance, /tricount\/start\.js/);
   assert.equal((await fetch(base + "/ledger/ui")).status, 401);
 });
 test("private API, authenticated PGN import, real Stockfish worker, review, export and deduplication", async () => {
