@@ -416,3 +416,38 @@ test("tactical cache is reusable and separates engine results", async () => {
   assert.ok(positionMotifs(fen,result.replace("missed","allowed")).includes("allowed-mate"));
   assert.equal(count(),baseline+2);
 });
+
+test("theory rejects green, accepts only the scripted retry and preserves the first result", async () => {
+  await request("/login", { password: process.env.OWNER_PASSWORD });
+  const fen = new Chess().fen();
+  const played = (await request("/coach", {fen})).data.best.bestmove;
+  const [repertoireId,lineId,blue] = played==="e2e4" ?
+    ["london","course-v2-4","d2d4"] : ["ponziani","course-v2-0","e2e4"];
+  const attempt = {fen,played,repertoireId,lineId,id:randomUUID(),practice:"theory",assisted:false};
+  const green = await request("/training",attempt);
+  assert.equal(green.data.assessment.grade,"best");
+  assert.equal(green.data.correct,false);
+  const retry = await request("/training",{...attempt,played:blue,assisted:true});
+  assert.equal(retry.data.correct,true);
+  assert.equal(retry.data.assessment.grade,"book");
+  assert.equal(one("SELECT correct FROM training_events WHERE id=?",attempt.id).correct,0);
+  assert.equal((await request("/repertoires/ponziani/played-lines")).status,200);
+});
+
+test("practice marker needs a full game prefix for the learner's color", async () => {
+  const line="course-v2-0";
+  const moves=JSON.parse(one("SELECT moves FROM lines WHERE id=?",line).moves);
+  const id=randomUUID();
+  const played=async()=> (await request("/repertoires/ponziani/played-lines")).data.includes(line);
+  run("INSERT INTO games(id,source,pgn,date,owner,color,opponent,plies,player_moves) VALUES(?,?,?,?,?,?,?,?,?)",id,"test","","","owner","w","other",moves.length,0);
+  const board=new Chess();
+  for (const [i,move] of moves.entries()) {
+    if(i===moves.length-1) assert.equal(await played(),false);
+    const fen=board.fen();
+    const m=playUci(board,move);
+    run("INSERT INTO moves VALUES(?,?,?,?,?,?,?)",id,i+1,fen,move,m.san,m.color,"opening");
+  }
+  assert.equal(await played(),true);
+  run("UPDATE games SET color='b' WHERE id=?",id);
+  assert.equal(await played(),false);
+});

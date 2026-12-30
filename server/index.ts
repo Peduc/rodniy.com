@@ -353,6 +353,19 @@ api.get("/repertoires/:id", (req, res) => {
     ),
   });
 });
+api.get("/repertoires/:id/played-lines", (req,res) => {
+  const rep=one("SELECT color FROM repertoires WHERE id=?",req.params.id);
+  if(!rep) return res.status(404).json({error:"Дебют не найден."});
+  const lines=all("SELECT id,moves FROM lines WHERE repertoire_id=? AND id LIKE 'course-v2-%'",req.params.id)
+    .map(l=>({id:l.id,moves:JSON.parse(l.moves) as string[]}));
+  const depth=Math.max(0,...lines.map(l=>l.moves.length));
+  const games=all(`SELECT group_concat(m.uci,' ' ORDER BY m.ply) AS path
+    FROM games g JOIN moves m ON m.game_id=g.id WHERE g.color=? AND m.ply<=? GROUP BY g.id`,rep.color,depth);
+  res.json(lines.filter(l=>{
+    const path=l.moves.join(" ");
+    return games.some(g=>g.path===path || g.path.startsWith(path+" "));
+  }).map(l=>l.id));
+});
 api.get("/repertoires/:id/decisions", async (req, res) => {
   const rep = one("SELECT id,color FROM repertoires WHERE id=?", req.params.id);
   if (!rep) return res.status(404).json({ error: "Дебют не найден." });
@@ -562,7 +575,7 @@ api.post("/training", async (req, res) => {
   const assessment = b.practice
     ? book ? {grade:"book" as const} : await gradeEngineMove(fen,b.played)
     : undefined;
-  const correct = assessment ? earnsPoint(assessment.grade) : inBook;
+  const correct = expected ? book : assessment ? earnsPoint(assessment.grade) : inBook;
   const prior = one(
     "SELECT * FROM training WHERE repertoire_id=? AND position=?",
     b.repertoireId,

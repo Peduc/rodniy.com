@@ -1,4 +1,4 @@
-import { earnsPoint, gradeLabel, isBookMove, type Grade } from "../shared/move-grade";
+import { gradeLabel, isBookMove, type Grade } from "../shared/move-grade";
 import type { openingDecisions } from "../shared/decisions";
 import { Decisions } from "./decisions";
 import { PersonalBranches, PlayButton } from "./personal-branches";
@@ -6,8 +6,9 @@ import { VariationSearch } from "./variation-search";
 import { reviewGuide } from "../shared/review-guide";
 import { lessonOffset, lessonProgress, lessonSeries, preparedStart, openingRoots, openingMapRoot, insideOpening } from "../shared/opening-map";
 import { openingCoverage } from "../shared/coverage";
+import { trainerNotes } from "../shared/trainer-notes";
 import { courseEntry } from "../shared/curriculum";
-import { frenchSources } from "../shared/french-defense";
+import { CoachThread, LessonPicker, LessonSource } from "./LessonPanel";
 import { drawLesson, repertoireReply, continuationLine } from "../shared/training-choice";
 import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -45,30 +46,10 @@ function sans(moves: string[]) {
   const c = new Chess();
   return moves.map((m) => playUci(c, m).san);
 }
-function lessonGroups(rep:any) {
-  const all = rep.lines.filter((l:any)=>l.id.startsWith("course-v2-"));
-  if (rep.id === "french") {
-    return [undefined, ...frenchSources.map(s=>s.id)].map(source =>
-      all.filter((l:any) => courseEntry(l.id)?.video?.id === source)
-    ).filter(group => group.length);
-  }
-  if (rep.id !== "scotch-gambit") return [all];
-  return [false, true].map(video =>
-    all.filter((l:any) => !!courseEntry(l.id)?.video === video)
-  ).filter(group => group.length);
-}
-
-function lessonGroupLabel(repId:string, lines:{id:string}[]) {
-  const video = courseEntry(lines[0]?.id)?.video;
-  if (!video) return repId === "french" ? "База" : "Основные линии";
-  return frenchSources.find(s=>s.id===video.id)?.label ?? "Из видео";
-}
-
-function mixedLesson(rep:any, group=0) {
-  const lines=lessonGroups(rep)[group];
-  if(!lines?.length) return rep.lines[0];
-  const source = rep.id==="french" ? courseEntry(lines[0].id)?.video?.id : "video";
-  const key="lesson-cycle:"+rep.id+(group ? ":"+source : "");
+function mixedLesson(rep:any) {
+  const lines=rep.lines.filter((l:any)=>courseEntry(l.id));
+  if(!lines.length) return rep.lines[0];
+  const key="lesson-cycle:"+rep.id;
   let recent:string[]=[];
   try {
     const stored=JSON.parse(localStorage.getItem(key)||"[]");
@@ -77,10 +58,6 @@ function mixedLesson(rep:any, group=0) {
   const pick=drawLesson(lines.map((l:any)=>l.id),recent);
   try {localStorage.setItem(key,JSON.stringify(pick.recent))} catch {}
   return lines.find((l:any)=>l.id===pick.id);
-}
-
-function chapterTime(seconds: number) {
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
 function SeriesLength({ value, videoMoves, onChange }: {
@@ -127,11 +104,11 @@ type OpeningChoice = { id: string; name: string; color: "w" | "b" };
 export function Repertoire({ training, target, fail, navigate }: any) {
   const lastByColor = useRef<Partial<Record<OpeningChoice["color"], string>>>({});
   const settingsDialog = useRef<HTMLDialogElement>(null);
-  const keepTheory = useRef(false);
+  const keepTheory = useRef(training && !target?.startPath && !target?.lineId && !target?.errors);
   const [theoryStart,setTheoryStart] = useState<number|null>(null);
   const theory = training && theoryStart !== null;
   const [fromStart, setFromStart] = useState(false);
-  const [prioritizeErrors,setPrioritizeErrors]=useState(true);
+  const [prioritizeErrors,setPrioritizeErrors]=useState(!keepTheory.current);
   const [problems,setProblems]=useState<ReturnType<typeof openingDecisions>>([]);
   const [problemIndex,setProblemIndex]=useState(0);
   const [finding,setFinding]=useState(false);
@@ -143,7 +120,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const feedbackId=useRef(0);
   const [exploring, setExploring] = useState(false);
   const [freeContinuation, setFreeContinuation] = useState(false);
-  const [browsingGroup, setBrowsingGroup] = useState<number | null>(null);
   const [sideTab, setSideTab] = useState("moves");
   const [priorities, setPriorities] = useState<any[]>([]),
     [list, setList] = useState<OpeningChoice[]>([]),
@@ -174,7 +150,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   const hintRequest=useRef(0);
   const mapPanel=useRef<HTMLElement>(null);
   useEffect(() => {
-    if (running && sideTab === "coach") { setAssisted(true); setHadHelp(true); }
+    if (running && sideTab === "engine") { setAssisted(true); setHadHelp(true); }
   }, [running, sideTab, path]);
 
   const explicitSelection = target?.id===selected && (target.startPath || target.lineId);
@@ -196,12 +172,11 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   function playTheory(branch:any, offset = lessonOffset(rep.id,rep.color,branch)) {
     session.current++;
     resetFeedback();
-    setBrowsingGroup(null);
     setTheoryStart(offset);
     setVideoLength(null);
     setLineId(branch.id);
     setPath(branch.moves.slice(0,offset));
-    setSideTab("theory");
+    setSideTab("coach");
     document.querySelector(".trainer-tab-body")?.scrollTo(0,0);
     setPendingReply(null);
     setHint(false);
@@ -241,7 +216,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   useEffect(() => {
     session.current++;
     entryApplied.current = null;
-    setBrowsingGroup(null);
     setTheoryStart(null);
     setReplySource("");
     setExploring(false);
@@ -362,7 +336,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
     line = rep?.lines.find((l: any) => l.id === lineId),
     record = rep?.training.find((t: any) => t.position === key);
   const lessonPlan = theory && !freeContinuation && line
-    ? lessonSeries(line,rep.color,theoryStart,regularLength,videoLength)
+    ? lessonSeries(line,rep.color,theoryStart,null,videoLength)
     : null;
   const length = lessonPlan?.limit ?? regularLength;
   // The opponent and move checks can still be waiting when settings change.
@@ -406,7 +380,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }, [key, rep?.id]);
   useEffect(() => {
     let cancelled = false;
-    if (!training) return;
+    if (!training || (theory && running && sideTab!=="people")) return;
     setExplorerLoading(true);
     setExplorerError("");
     const timer = setTimeout(
@@ -432,7 +406,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [fen, rs, ss, training]);
+  }, [fen, rs, ss, training,theory,running,sideTab]);
   useEffect(() => {
     let cancelled = false;
     if (!training || theory || !path.length) {
@@ -485,7 +459,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
   }
   function changeLength(n:number) {
     limit.current = n;
-    if (lessonPlan?.video) setVideoLength(n);
+    if (lessonPlan) setVideoLength(n);
     else setRegularLength(n);
     if (running && results.length >= n && !retry.current) {
       session.current++;
@@ -512,7 +486,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         await finish("Позиция завершена.", current);
         return;
       }
-      if (results.length >= limit.current) {
+      if (results.length >= limit.current && !(theory && !freeContinuation && current.length+1===line.moves.length)) {
         await finish("Достигнута выбранная длина тренировки.", current);
         return;
       }
@@ -616,6 +590,10 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       const next = [...current, chosen];
       setPath(next);
       setMessage("Ваш ход. Вспомните идею позиции.");
+      if (theory && !freeContinuation && next.length===line.moves.length) {
+        await finish("Линия завершена. Прогресс сохранён.",next);
+        return;
+      }
       if (
         (!scopedPractice && !freeContinuation && !rep.edges.some((e: any) => e.position === positionKey(c.fen())))
       )
@@ -772,6 +750,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       setPendingReply(null);
       setPath(next);
       setMessage("Ваш ход. Вспомните идею позиции.");
+      if (theory && !freeContinuation && next.length===line.moves.length) return finish("Линия завершена. Прогресс сохранён.",next);
       if ((!scopedPractice && !freeContinuation && !rep.edges.some((e: any) => e.position === positionKey(c.fen()))))
         await finish("Подготовленная линия закончилась. Прогресс сохранён.", next);
       return;
@@ -793,16 +772,19 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       if (followLine && m===branchMove && !previous && !assisted && r.correct) {
         setRep((old:any)=>({...old,recalled:[...old.recalled,{line_id:lineId,position:key,played:m}]}));
       }
-      if (!previous) setResults([...results,grade]);
-      const suggestion = followLine ? playUci(new Chess(fen),branchMove).san : r.assessment.best;
+      if (followLine) {
+        if (r.correct) setResults([...results,previous ? "error" : "book"]);
+      } else if (!previous) setResults([...results,grade]);
+      const suggestion = r.assessment.best;
       const label = r.correct ? (previous ? "Исправлено · без очка" : gradeLabel[grade])
+        : followLine ? (grade==="best" ? "Выбор Stockfish. Найдите ход линии." : "В этой линии нужен другой ход.")
         : (grade==="error" ? "Ошибка" : "Без очка")+" · лучше "+suggestion;
       setFeedback({id:++feedbackId.current,grade,text:san+" · "+label});
       if (!r.correct) {
         retry.current = previous ?? {id};
         setAssisted(true);
         setHadHelp(true);
-        setMessage("Ошибка засчитана. Попробуйте ещё раз.");
+        setMessage(followLine ? "Для продолжения сыграйте синий ход теории." : "Ошибка засчитана. Попробуйте ещё раз.");
         return;
       }
       retry.current = null;
@@ -819,11 +801,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
       setAssisted(false);
       setHint(false);
       setMessage("Компьютер выбирает ответ…");
-      if (followLine && m !== branchMove) {
-        await finish("Лучший ход Stockfish засчитан. Вы вышли из учебной линии.", next, true);
-        return;
-      }
-      if (results.length + (previous ? 0 : 1) >= limit.current || c.isGameOver() ||
+      const finalReply = followLine && next.length+1===line.moves.length;
+      if ((!finalReply && results.length + (previous && !followLine ? 0 : 1) >= limit.current) || c.isGameOver() ||
           (followLine && next.length >= line.moves.length) ||
           (!engineOnly && !rep.edges.some((e:any) => e.position === positionKey(c.fen()))))
         await finish("Серия завершена. Прогресс сохранён.", next, hadHelp || assisted);
@@ -884,24 +863,19 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         requestAnimationFrame(() => document.querySelector(training ? ".practice-toolbar" : "#repertoire-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       }} onTrain={(result: any) => launchPractice({ id: selected, lineId: result.lineId, startPath: result.path, explorerPractice: !result.lineId })} navigate={navigate} />}
   </>;
-  const visibleLength = Math.max(Math.min(length,lessonPlan?.available ?? length),results.length);
-  const groups = lessonGroups(rep);
-  const lessons = groups.flat();
-  const activeGroup = theory ? Math.max(0,groups.findIndex(group=>group.some((l:any)=>l.id===lineId))) : 0;
-  const series = groups[activeGroup] ?? [];
-  const shownGroup = browsingGroup !== null && groups[browsingGroup] ? browsingGroup : activeGroup;
-  const shownLessons = groups[shownGroup] ?? [];
-  const firstVideo=rep.id==="ponziani" && lessons.find((l:any)=>courseEntry(l.id)?.video);
-  const lessonInfo=theory && !freeContinuation ? courseEntry(lineId) : undefined;
-  const videoAuthor=frenchSources.find(s=>s.id===lessonInfo?.video?.id)?.author ?? "Игоря Смирнова";
-  const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && series.length>1;
+  const visibleLength = Math.max(length,results.length);
+  const lessons = rep.lines.filter((l:any)=>courseEntry(l.id));
+  const lessonInfo=theory && !freeContinuation && line ? courseEntry(lineId) : undefined;
+  const currentNote=lessonInfo && running && sideTab==="coach" && at(path).turn()===rep.color
+    ? trainerNotes[lessonInfo.san.split(" ").slice(0,path.length+1).join(" ")] : undefined;
+  const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && lessons.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
     line.moves.length > path.length + Number(at(path).turn()!==rep.color) && path.every((m,i)=>m===line.moves[i]);
   const currentMode = theory ? "theory" : preferProblems ? "errors" : scopedPractice ? personalPractice ? "personal" : source==="engine" ? "" : "lichess" : "";
   function switchMode(next:string) {
     if(next==="theory") {
-      if (!theory) playTheory(mixedLesson(rep));
-      setSideTab("theory");
+      if (!theory || freeContinuation) playTheory(mixedLesson(rep));
+      setSideTab("coach");
       return;
     }
     const root=openingMapRoot(selected,rep.lines);
@@ -1056,15 +1030,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
                 <option value="initial">С первого хода</option>
               </select>
             </label>}
-            {theory && !freeContinuation ? <label>Учебная линия
-              <select value={lineId} onChange={e=>playTheory(lessons.find((l:any)=>l.id===e.target.value))}>
-                {groups.map(group=>{
-                  const options=group.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>);
-                  const label=lessonGroupLabel(rep.id,group);
-                  return groups.length===1 ? options : <optgroup key={label} label={label}>{options}</optgroup>;
-                })}
-              </select>
-            </label> : <label>
+            {(!theory || freeContinuation) && <label>
               Как выбираем продолжение
               {scopedPractice ?
                 <select value={source} onChange={e=>{changeReply(); setReplySource(e.target.value);}}>
@@ -1089,8 +1055,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               </select>
             </label>
             <SeriesLength value={length} onChange={changeLength}
-              videoMoves={lessonPlan?.video ? lessonPlan.available : undefined} />
-            <GradeKey />
+              videoMoves={lessonPlan?.available} />
+            <GradeKey theory={theory && !freeContinuation} />
           </div>
           {movement==="manual" && <p className="subtle">За соперника ходите по подсказке.</p>}
           {personalPractice && source==="personal" && <p className="subtle">Если в ваших партиях нет ответа, его выберет Stockfish.</p>}
@@ -1140,9 +1106,6 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             tools={{
               caption: (
                 <div className="board-top">
-                  <div className="practice-progress"><MoveSteps limit={visibleLength} results={results} />
-                    <b>{results.filter(earnsPoint).length}/{visibleLength}</b>
-                  </div>
                   {feedback ? <span role="status" className="stockfish-feedback" data-grade={feedback.grade}>{feedback.text}</span> : <>
                   <span>
                     {finding ? "Ищем развилки…" : training
@@ -1175,8 +1138,17 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               (running && at(path).turn() !== rep.color && (movement === "auto" || pendingReply?.path !== path.join(" ")))
             }
           />
+          <div className="lesson-tracker">
+            <div className="practice-progress"><MoveSteps limit={visibleLength} results={results} />
+              <b>{results.length} / {visibleLength}<span> ходов</span></b>
+            </div>
+            {lessons.length>0 && <LessonPicker key={rep.id} lines={lessons} opening={rep.id} mastery={mastery}
+              current={lessonInfo?lineId:""} onPick={l=>playTheory(l)} onRandom={()=>playTheory(mixedLesson(rep))}
+              disabled={busy || rep.id!==selected}/>}
+          </div>
+          {currentNote && <div className="compact-thought"><strong>Тренер</strong> {currentNote}</div>}
           {showNextLesson && <button className="primary next-lesson" disabled={busy}
-            onClick={()=>playTheory(series[(series.findIndex((l:any)=>l.id===lineId)+1)%series.length])}>
+            onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
             Следующая ветка →
           </button>}
           <div className="board-controls">
@@ -1193,6 +1165,7 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             {paused ? <button className="primary" onClick={returnToSeries}>К серии</button> : canContinue ? <button className="primary" onClick={()=>playTheory(line,path.length)}>Играть дальше →</button> : problem && problems.length>1 ? <button className="primary" disabled={busy} aria-label="Следующая развилка" onClick={()=>openProblem(problems,(problemIndex+1)%problems.length)}>Дальше →</button> : <span>{path.length} полуходов</span>}
             <button
               onClick={() => {
+                if(lessonInfo && theoryStart!==null) return playTheory(line,theoryStart);
                 session.current++;
                 resetFeedback();
                 setBusy(false);
@@ -1214,16 +1187,16 @@ export function Repertoire({ training, target, fail, navigate }: any) {
               <button disabled={!path.length} onClick={saveLine}>Сохранить ветку</button>
             </>}
           </div>
-          {message && (
+          {message && !currentNote && (
             <p role="status" className="notice">
               {message}
             </p>
           )}
-          <section ref={mapPanel} className="panel board-opening-map">
+          {!(running && lessonInfo) && <section ref={mapPanel} className="panel board-opening-map">
             <h3>Карта дебюта</h3>
             {running && !scopedPractice && <p className="subtle">Просмотр продолжений учитывается как подсказка.</p>}
             <VariationMap rep={rep} current={path} onSelect={(moves:string[])=>explore(moves)} explorer={explorer} readOnly={running} />
-          </section>
+          </section>}
           {priorities.filter((p) => p.id === selected).length > 0 && (
             <p className="notice">
               Связано с вашими ошибками:{" "}
@@ -1255,45 +1228,27 @@ export function Repertoire({ training, target, fail, navigate }: any) {
         <div className="trainer-column">
         <section className="panel trainer-sidebar">
           {training && branchStatus}
+          {lessonInfo && <LessonSource lesson={lessonInfo}/>}
           <div className="trainer-tabs" role="tablist" aria-label="Помощь в тренировке">
-            {[["moves", "Ходы"], ["theory","Теория"], ["people", "Lichess"], ["coach", "Тренер"]].map(([id, title]) => <button key={id} id={`trainer-tab-${id}`} role="tab" aria-selected={sideTab === id} aria-controls={`trainer-panel-${id}`} onClick={() => {
+            {[["coach","Тренер"], ["moves", "Ходы"], ["people", "Lichess"], ["engine", "Движок"]].map(([id, title]) => <button key={id} id={`trainer-tab-${id}`} role="tab" aria-selected={sideTab === id} aria-controls={`trainer-panel-${id}`} onClick={() => {
               setSideTab(id);
-              if ((id === "coach" || (id === "theory" && !theory)) && running) { setAssisted(true); setHadHelp(true); }
+              if (id === "engine" && running) { setAssisted(true); setHadHelp(true); }
             }}>{title}</button>)}
           </div>
           <div className="trainer-tab-body">
-          <div role="tabpanel" id="trainer-panel-theory" aria-labelledby="trainer-tab-theory" hidden={sideTab !== "theory"}>
-            {lessonInfo && <div className="lesson-focus">
-              {lessonInfo.video && <a className="lesson-video" target="_blank" rel="noopener noreferrer"
-                href={`https://youtu.be/${lessonInfo.video.id}?t=${lessonInfo.video.seconds}`}>
-                Разбор {videoAuthor} · {chapterTime(lessonInfo.video.seconds)} ↗
-              </a>}
+          <div role="tabpanel" id="trainer-panel-coach" aria-labelledby="trainer-tab-coach" hidden={sideTab !== "coach"}>
+            {lessonInfo && path.every((m,i)=>line.moves[i]===m) ? <>
+              <details className="lesson-details"><summary>Разбор линии</summary>
+              <div className="lesson-focus">
               <div><strong>Долгосрочная цель</strong><p>{lessonInfo.goal}</p></div>
               <div><strong>План</strong><p>{lessonInfo.idea}</p></div>
               <div><strong>{lessonInfo.kind || "Тактический момент"}</strong><p>{lessonInfo.challenge.question}</p>
                 <button disabled={busy} onClick={()=>playTheory(line,lessonInfo.challenge.ply)}>Разыграть позицию →</button>
               </div>
               <div><strong>Что проверить</strong><p>{lessonInfo.trap}</p></div>
-            </div>}
-            <div className="lesson-next">
-              <strong>Учебные линии</strong>
-              {shownLessons.length>1 && <button disabled={busy} onClick={()=>playTheory(mixedLesson(rep,shownGroup))}>Случайная линия ↻</button>}
-            </div>
-            {groups.length > 1 && <div className="lesson-groups" role="group" aria-label="Источник учебных линий">
-              {groups.map((group,i)=><button key={i} aria-pressed={i===shownGroup}
-                onClick={()=>setBrowsingGroup(i)}>{lessonGroupLabel(rep.id,group)} · {group.length}</button>)}
-            </div>}
-            {shownLessons.map((lesson:any)=><div key={lesson.id}>
-              {lesson===firstVideo && <h4 className="lesson-source">Из видео Игоря Смирнова</h4>}
-              <div className="theory-choice" aria-current={theory && lesson.id===lineId}>
-                <div><strong>{lesson.name.replace(/^(Разбор: |Ловушка: (?=Ловушка: ))/,"")}</strong>
-                  <span className="lesson-rate">{mastery.get(lesson.id)?.percent}%</span>
-                </div>
-                <PlayButton label={"Тренировать "+lesson.name} onClick={()=>playTheory(lesson)} />
-              </div>
-            </div>)}
-            <p className="subtle">Прогресс — доля ходов линии, которые вы хотя бы раз вспомнили с первой попытки без подсказки.</p>
-            {theory && <button onClick={()=>switchMode("errors")}>К практике ошибок</button>}
+              </div></details>
+              {sideTab==="coach" && <CoachThread lesson={lessonInfo} ply={path.length} start={theoryStart??0} color={rep.color} active={running}/>}
+            </> : <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />}
           </div>
           <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>
             {(scopedPractice || theory) && <MoveStrip moves={sans(paused?.path ?? path)}
@@ -1366,11 +1321,8 @@ export function Repertoire({ training, target, fail, navigate }: any) {
             )}
           </div>
           </div>
-          <div role="tabpanel" id="trainer-panel-coach" aria-labelledby="trainer-tab-coach" hidden={sideTab !== "coach"}>
-
-            {sideTab === "coach" && <PositionCoach fen={fen} book={hintMove} />}
-
-            <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />
+          <div role="tabpanel" id="trainer-panel-engine" aria-labelledby="trainer-tab-engine" hidden={sideTab !== "engine"}>
+            {sideTab === "engine" && <PositionCoach fen={fen} book={hintMove} />}
           </div>
           <div role="tabpanel" id="trainer-panel-people" aria-labelledby="trainer-tab-people" hidden={sideTab !== "people"} className="explorer-panel">
             <div className="panel-heading">
@@ -1581,6 +1533,7 @@ function StudyMap({ rep, selectedLine, onStudy, onTrain }: any) {
         return <article className={"study-map-card" + (line.id === selectedLine ? " active" : "")} key={line.id}>
           <div className="study-label"><button aria-expanded={line.id===selectedLine} onClick={() => onStudy(line.id)}>
             {line.id===selectedLine?"⌄":"›"} {line.name.replace(/^Разбор: /,"")}</button>
+            {courseEntry(line.id) ? <LessonSource lesson={courseEntry(line.id)!}/> : <small>Источник · Мой репертуар</small>}
             <small>{Math.ceil(line.moves.length / 2)} ходов · {due ? "Повторить "+due : practiced ? "Изучается" : "Новая линия"}</small></div>
           <div><small>Закреплено {mastered} из {positions.size}</small>
             <progress max={positions.size || 1} value={mastered} aria-label={"Закреплено позиций: " + line.name} /></div>

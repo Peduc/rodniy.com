@@ -45,12 +45,12 @@ export function lessonOffset(id: string, color: string, lesson: { id: string; mo
 // start one ply before the player's turn, when the opponent still has to reply.
 export function lessonSeries(
   line: { id: string; moves: string[] }, color: string, start: number,
-  regularLength: number, videoLength: number | null,
+  regularLength: number | null, videoLength: number | null,
 ) {
   const first = start % 2 === (color === "w" ? 0 : 1) ? start : start + 1;
   const available = Math.max(0, Math.ceil((line.moves.length - first) / 2));
   const video = !!courseEntry(line.id)?.video;
-  const limit = video ? Math.min(available, videoLength ?? available) : regularLength;
+  const limit = video || regularLength === null ? Math.min(available, videoLength ?? available) : regularLength;
   return { video, available, limit };
 }
 

@@ -12,11 +12,11 @@ const names: Record<string, string> = {
   n: "конь",
   p: "пешка",
 };
-export function GradeKey() {
+export function GradeKey({theory=false}={}) {
   return <div className="grade-key">
     <span data-grade="book">Теория</span><span data-grade="best">Лучший ход Stockfish</span>
     <span data-grade="ok">Допустимо</span><span data-grade="error">Ошибка или неточность</span>
-    <small>Очко дают только синий и зелёный с первой попытки.</small>
+    <small>{theory ? "Только синий ход продолжает линию. Очко даётся с первой попытки." : "Очко дают только синий и зелёный с первой попытки."}</small>
   </div>;
 }
 

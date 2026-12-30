@@ -11,6 +11,7 @@ import { Repertoire } from "./repertoire";
 import "./style.css";
 import { Overview } from "./overview";
 import "./overview.css";
+import "./lessons.css";
 const tabs = [
   ["overview", "Обзор", "◫"],
   ["games", "Партии и анализ", "♙"],
@@ -312,6 +313,7 @@ function App() {
         )}
         {(tab === "repertoire" || tab === "training") && (
           <Repertoire
+            key={tab}
             training={tab === "training"}
             target={target}
             fail={fail}

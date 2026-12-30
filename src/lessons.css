@@ -1,0 +1,273 @@
+.practice-page .board-head .board-top {
+  display: flex;
+  justify-content: space-between;
+  min-height: 32px;
+  gap: 6px;
+}
+.lesson-tracker,
+.line-trigger,
+.line-picker-head > div,
+.line-counts span {
+  display: flex;
+  align-items: center;
+}
+.lesson-tracker {
+  gap: 14px;
+  margin: 12px 0 8px;
+}
+.lesson-tracker .practice-progress {
+  flex: 1;
+  min-width: 0;
+}
+.lesson-tracker .rush-steps {
+  max-width: none;
+  min-width: 0;
+}
+.lesson-tracker .rush-steps i {
+  min-width: 0;
+}
+.lesson-tracker b,
+.line-trigger {
+  white-space: nowrap;
+}
+.lesson-tracker b span,
+.line-trigger span {
+  color: var(--muted);
+}
+.lesson-tracker .line-trigger {
+  gap: 5px;
+  border-radius: 12px;
+  background: #8882;
+  border: 1px solid #8884;
+  color: inherit;
+  padding: 9px 12px;
+  font-weight: 600;
+}
+.line-trigger:hover {
+  background: #8883;
+}
+.line-trigger svg {
+  margin-left: 4px;
+}
+dialog.line-picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: none;
+  border-radius: 20px;
+  padding: 0;
+  color: #202524;
+  background: white;
+  border: 1px solid #8884;
+  box-shadow: 0 16px 56px #0003;
+  overflow: hidden;
+}
+dialog.line-picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+[data-theme="dark"] dialog.line-picker {
+  background: #171616;
+  color: #fafafa;
+  --muted: #aaa9a9;
+}
+.line-picker::backdrop {
+  background: #1112;
+}
+.line-picker-head {
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #8882;
+}
+.line-picker-head > div {
+  gap: 8px;
+}
+.line-picker-head strong {
+  font-size: 17px;
+  margin-right: auto;
+}
+dialog.line-picker button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
+}
+dialog.line-picker button:hover {
+  background: #8882;
+}
+.line-picker-head button {
+  min-width: 30px;
+  min-height: 30px;
+  font-size: 20px;
+}
+.line-picker-head .line-counts {
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.line-counts span {
+  gap: 6px;
+}
+.line-picker i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8885;
+}
+.line-picker .learned {
+  background: #3578ff;
+}
+.line-picker .played {
+  background: #00bb88;
+}
+.source-filter {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.line-picker .source-filter button {
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: #8881;
+}
+.line-picker .source-filter button[aria-pressed="true"] {
+  background: #2669de;
+  color: white;
+}
+.line-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px 12px 12px;
+}
+.line-picker .line-list button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 22px 1fr 9px 9px;
+  gap: 7px;
+  text-align: left;
+  width: 100%;
+  padding: 13px 11px;
+  border-radius: 15px;
+}
+.line-list button:focus-visible {
+  outline-offset: -3px;
+}
+.line-picker .line-list button[aria-current="true"] {
+  background: #8883;
+}
+.line-list b {
+  text-align: center;
+}
+.line-list strong {
+  display: block;
+  font-size: 15px;
+  margin: 3px 0;
+}
+.line-score,
+.line-list small,
+.line-list button[aria-current="false"] b {
+  color: var(--muted);
+}
+.line-score {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.lesson-credit {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 5px 0 10px;
+}
+.lesson-credit a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.lesson-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 4px 0 10px;
+}
+.coach-thread {
+  padding: 0 3px 4px;
+}
+.coach-thread small {
+  display: block;
+  text-align: center;
+  color: var(--muted);
+  margin: 12px auto 6px;
+}
+.coach-thread p {
+  width: fit-content;
+  max-width: 92%;
+  line-height: 1.45;
+  margin: 6px 0;
+  padding: 9px 13px;
+  border-radius: 18px;
+}
+.coach-thread .thought {
+  background: #8882;
+  border-bottom-left-radius: 4px;
+  color: inherit;
+}
+.coach-thread .my-move {
+  background: #146fea;
+  color: white;
+  margin-left: auto;
+  border-bottom-right-radius: 4px;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .lesson-tracker {
+    gap: 8px;
+  }
+  .lesson-tracker .line-trigger {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .lesson-tracker b span {
+    display: none;
+  }
+  .lesson-tracker .rush-steps {
+    gap: 2px;
+  }
+  .line-picker-head {
+    padding: 9px 12px;
+  }
+  .line-picker-head .line-counts {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .line-list {
+    padding: 5px;
+  }
+  .line-picker .line-list button {
+    gap: 5px;
+    padding: 10px 7px;
+  }
+  .line-list strong {
+    font-size: 14px;
+  }
+  .line-score {
+    font-size: 12px;
+  }
+}
+.compact-thought {
+  display: none;
+}
+@media (max-width: 850px) {
+  .practice-page .chess-layout .compact-thought {
+    display: block;
+    padding: 9px 13px;
+    background: #8882;
+    border-radius: 16px 16px 16px 4px;
+    line-height: 1.4;
+  }
+  .compact-thought strong {
+    color: var(--muted);
+    font-size: 12px;
+    margin-right: 4px;
+  }
+}
