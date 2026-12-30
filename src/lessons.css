@@ -149,7 +149,7 @@ dialog.line-picker button:hover {
   gap: 7px;
   text-align: left;
   width: 100%;
-  padding: 13px 11px;
+  padding: 10px 11px;
   border-radius: 15px;
 }
 .line-list button:focus-visible {
@@ -166,14 +166,9 @@ dialog.line-picker button:hover {
   font-size: 15px;
   margin: 3px 0;
 }
-.line-score,
 .line-list small,
 .line-list button[aria-current="false"] b {
   color: var(--muted);
-}
-.line-score {
-  font-size: 13px;
-  line-height: 1.55;
 }
 .lesson-credit {
   color: var(--muted);
@@ -249,9 +244,6 @@ dialog.line-picker button:hover {
   }
   .line-list strong {
     font-size: 14px;
-  }
-  .line-score {
-    font-size: 12px;
   }
 }
 .compact-thought {
@@ -379,15 +371,10 @@ dialog.line-picker button:hover {
   border-radius: 0 0 0 4px;
   margin: 0 5px 2px 0;
 }
-.branch-from,
-.line-score em {
+.branch-from {
   color: #185db3;
 }
-.line-score em {
-  font-weight: 700;
-  font-style: normal;
-}
-[data-theme="dark"] :is(.branch-from, .line-score em) {
+[data-theme="dark"] .branch-from {
   color: #8dc2ff;
 }
 @media (max-width: 520px) {

@@ -213,6 +213,7 @@ export function LessonPicker({
               >
                 <b>{lines.indexOf(l) + 1}</b>
                 <span>
+                  <strong>{lesson.name}</strong>
                   <small>
                     {lessonSource(lesson)} · {mastery.get(l.id)?.percent}%
                   </small>
@@ -225,18 +226,6 @@ export function LessonPicker({
                       )}
                     </span>
                   )}
-                  <strong>{lesson.name}</strong>
-                  <span className="line-score">
-                    {lesson.san.split(" ").map((m, i) => {
-                      const san = i % 2 ? m : numbered(m, i);
-                      return (
-                        <span key={i}>
-                          {i > 0 ? " " : ""}
-                          {nested && i === branch.split ? <em>{san}</em> : san}
-                        </span>
-                      );
-                    })}
-                  </span>
                 </span>
                 <i
                   className={done ? "learned" : ""}
