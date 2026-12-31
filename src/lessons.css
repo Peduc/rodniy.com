@@ -616,11 +616,15 @@ button.theme-toggle, button.theme-toggle:hover, [data-theme] button.theme-toggle
   inset: 8px 11px;
   border-radius: 10px;
   background: var(--muted);
+  opacity: .56;
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.46' stitchTiles='stitch'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='4' intercept='-2.35'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(.thought,.compact-thought)[aria-hidden=true]::after {
-    animation: ink-shimmer 2s steps(20) infinite;
+    animation: ink-drift 4s ease-in-out infinite alternate;
   }
 }
-@keyframes ink-shimmer {to {mask-position: 128px 128px}}
+@keyframes ink-drift {
+  from { transform: translate3d(-4px, 1px, 0); }
+  to { transform: translate3d(4px, -1px, 0); }
+}
