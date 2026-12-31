@@ -34,6 +34,7 @@ export function MoveSteps({ limit, results }: { limit: number; results: Grade[] 
 
 type BoardTools = {
   caption: React.ReactNode;
+  extraAction?: React.ReactNode;
   onActivity?: (holding: boolean) => void;
   hint: boolean;
   hintDisabled?: boolean;
@@ -42,7 +43,7 @@ type BoardTools = {
   onSettings: () => void;
 };
 
-function BoardActions({ hint, hintDisabled, onHint, settingsLabel, onSettings, children }: React.PropsWithChildren<BoardTools>) {
+function BoardActions({ hint, hintDisabled, onHint, settingsLabel, onSettings, children, extraAction }: React.PropsWithChildren<BoardTools>) {
   return (
     <div className="board-actions" role="group" aria-label="Действия на доске">
       {children}
@@ -74,6 +75,7 @@ function BoardActions({ hint, hintDisabled, onHint, settingsLabel, onSettings, c
           <circle cx="12" cy="12" r="3.3" />
         </svg>
       </button>
+      {extraAction}
     </div>
   );
 }

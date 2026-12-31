@@ -157,6 +157,8 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const [autoPlay,setAutoPlay]=useState(false);
   const [exploring, setExploring] = useState(false);
   const [freeContinuation, setFreeContinuation] = useState(false);
+  const [hideCoach, setHideCoach] = useState(false);
+  const inkLabel = hideCoach ? "Показать сообщения тренера" : "Скрыть сообщения тренера";
   const [sideTab, setSideTab] = useState("moves");
   const [priorities, setPriorities] = useState<any[]>([]),
     [list, setList] = useState<OpeningChoice[]>([]),
@@ -1212,6 +1214,15 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
           <Board
             tools={{
               onActivity: recordActivity,
+              extraAction: lessonInfo && (
+                <button type="button" className="coach-visibility" title={inkLabel}
+                  aria-label={inkLabel} aria-pressed={hideCoach} onClick={() => setHideCoach(!hideCoach)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 3l18 18M9 5.6A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 4M6 6.8A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5-1.3" />
+                    <path fill="currentColor" stroke="none" d="M9 10a3.6 3.6 0 0 0 5 5Z" />
+                  </svg>
+                </button>
+              ),
               caption: (
                 <div className="board-top">
                   {feedback ? <span role="status" className="stockfish-feedback" data-grade={feedback.grade}>{feedback.text}</span> : <>
@@ -1279,7 +1290,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
               ↺
             </button>
           </div>
-          {currentNote && <div className="compact-thought"><strong>Тренер</strong> {currentNote.replace(/\.+$/, "")}</div>}
+          {currentNote && <div className="compact-thought" aria-hidden={hideCoach && !typing}><strong>Тренер</strong> {currentNote.replace(/\.+$/, "")}</div>}
           {showNextLesson && <button className="primary next-lesson" disabled={busy}
             onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
             Следующая ветка →
@@ -1342,7 +1353,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
               </div>
               <div><strong>Что проверить</strong><p>{lessonInfo.trap}</p></div>
               </div></details>
-              {sideTab==="coach" && <CoachThread reactions={reactions} ideas={ideas} typing={typing} pending={running && busy ? pendingSan : undefined} tries={tries} lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
+              {sideTab==="coach" && <CoachThread concealed={hideCoach} reactions={reactions} ideas={ideas} typing={typing} pending={running && busy ? pendingSan : undefined} tries={tries} lesson={lessonInfo} ply={path.length} start={exploring ? 0 : theoryStart??0} color={rep.color} active={running}/>}
             </> : <OpeningGuidance rep={rep} line={line} current={path} notes={notes} />}
           </div>
           <div role="tabpanel" id="trainer-panel-moves" aria-labelledby="trainer-tab-moves" hidden={sideTab !== "moves"}>
