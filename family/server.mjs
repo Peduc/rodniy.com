@@ -34,7 +34,7 @@ function validInput(value){
  return typeof value==='string' && Buffer.byteLength(value,'utf8')<=512 &&
     value.length<=256 && !/[\u0000-\u001f\u007f]/.test(value) && value.isWellFormed();
 }
-function validNew(value){return validInput(value)&&[...value].length>=12&&[...value].length<=128&&value.trim().length>0;}
+function validNew(value){return validInput(value)&&[...value].length>=10&&[...value].length<=128&&value.trim().length>0;}
 function fixedToken(s,n){
  if(typeof s!=='string'||!(/^[A-Za-z0-9_-]+$/).test(s))throw Error('credential_unavailable');
  const b=Buffer.from(s,'base64url');
@@ -120,13 +120,13 @@ function formPage({kind,challenge,scriptNonce,message='',notice=''}) {
  const title=login?'Семейное древо':change?'Сменить код доступа':'Выйти из анкеты?';
  const field=(name,label,autocomplete,min='')=>'<label for="'+name+'">'+label+'</label><div class="input-row"><input id="'+name+'" type="password" name="'+name+'" autocomplete="'+autocomplete+'" autocapitalize="none" spellcheck="false" required maxlength="256"'+min+'><button type="button" class="toggle" data-for="'+name+'" aria-controls="'+name+'" aria-pressed="false">Показать</button></div>';
  const inputs=login?field('password','Код доступа','current-password'):change?
-   field('current','Текущий код','current-password')+field('newCode','Новый код','new-password',' minlength="12"')+field('confirmCode','Повторите новый код','new-password',' minlength="12"'):'';
+   field('current','Текущий код','current-password')+field('newCode','Новый код','new-password',' minlength="10"')+field('confirmCode','Повторите новый код','new-password',' minlength="10"'):'';
  return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="referrer" content="same-origin"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>'+
  'body{margin:0;padding:24px;min-height:80vh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;font:17px/1.5 system-ui,sans-serif;background:#eef4ff;color:#122746}main{background:white;padding:26px;border:1px solid #d5e0f1;border-radius:20px;width:min(100%,460px);min-width:0;box-sizing:border-box;box-shadow:0 16px 44px #142e5010}h1{font-size:24px;margin:0 0 12px}p{margin:0 0 18px}label{display:block;font-weight:600;margin:12px 0 6px}input{box-sizing:border-box;width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid #90a4be;min-width:0}.input-row{display:flex;gap:6px;align-items:stretch}button,a{box-sizing:border-box;display:block;width:100%;padding:12px 14px;font:600 16px system-ui;text-align:center;border-radius:8px;text-decoration:none;margin-top:16px}button{background:#215dcc;color:#fff;border:none;cursor:pointer}.toggle{width:auto;flex:none;margin:0;background:#eef4ff;color:#174992;padding:0 10px;font-size:13px}a{color:#215dcc}.warn{color:#a32832}.notice{background:#edf5ff;color:#164f92;padding:11px;border-radius:8px}.small{font-size:14px;color:#415775}@media(max-width:480px){body{padding:12px;min-height:80vh}main{padding:18px;border-radius:14px}h1{font-size:22px}p{margin-bottom:12px}label{margin-top:9px}input{padding:11px 9px}.toggle{padding:0 7px}button,a{margin-top:12px}.toggle{margin:0}}@media(prefers-color-scheme:dark){body{background:#0e192a;color:#e4ecf7}main{background:#142237;border-color:#394e69}input{background:#0d1929;color:#f0f5fc;border-color:#60758c}.toggle{background:#253752;color:#b6d1ff}a{color:#9bc1ff}.warn{color:#ff9ca7}.notice{background:#253752;color:#c4d9ff}.small{color:#a8bbd5}}</style><main><h1>'+title+'</h1>'+
  (message?'<p class="warn" role="alert">'+message+'</p>':'')+(notice?'<p class="notice" role="status">'+notice+'</p>':'')+
  '<p>'+(login?'Закрытое семейное пространство. Введите код доступа.':change?'Введите текущий код один раз, придумайте новый и повторите его. После смены всем участникам потребуется войти с новым кодом.':'На этом устройстве потребуется снова ввести код доступа.')+'</p>'+
  '<form method="post" action="./'+kind+'"><input type="hidden" name="csrf" value="'+challenge+'">'+inputs+
- (change?'<p class="small">Не менее 12 символов. Можно использовать длинную фразу, кириллицу и пробелы. Регистр и пробелы учитываются. Сохраните новый код в менеджере паролей.</p>':'')+
+ (change?'<p class="small">Не менее 10 символов. Можно использовать длинную фразу, кириллицу и пробелы. Регистр и пробелы учитываются. Сохраните новый код в менеджере паролей.</p>':'')+
  '<button type="submit">'+(login?'Войти':change?'Сменить код':'Выйти')+'</button></form>'+
  (login?'<a href="./change-code">Сменить код доступа</a>':change?'<a href="./">Отмена</a>':'<a href="./">Остаться</a>')+'</main>'+
  '<script nonce="'+scriptNonce+'">for(const b of document.querySelectorAll("[data-for]"))b.addEventListener("click",()=>{const f=document.getElementById(b.dataset.for);const show=f.type==="password";f.type=show?"text":"password";b.textContent=show?"Скрыть":"Показать";b.setAttribute("aria-pressed",String(show));});</script></html>';
@@ -261,7 +261,7 @@ export function familyServer({db,page,profiles,credentialPath=CURRENT_FILE,clock
      if(!fields||!validFormChallenge(req,kind,fields.csrf))
        return respond(res,403,'Форма устарела или браузер не передал её cookie. Введите код заново. Если окно встроено в другое приложение, откройте сайт в обычной вкладке Safari.');
      if(change){
-       if(!validNew(fields.newCode))return respond(res,422,'Новый код должен содержать от 12 до 128 символов. Не используйте только пробелы или управляющие символы.');
+       if(!validNew(fields.newCode))return respond(res,422,'Новый код должен содержать от 10 до 128 символов. Не используйте только пробелы или управляющие символы.');
        if(fields.confirmCode!==fields.newCode)return respond(res,422,'Новый код и подтверждение не совпали.');
        if(fields.current===fields.newCode)return respond(res,422,'Выберите новый код, отличный от текущего.');
      }
