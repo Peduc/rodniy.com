@@ -416,9 +416,17 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
     rep?.id===selected && !!branchMove && at(path).turn()===rep.color && !ideas.includes(ply) &&
     !busy && !(edited && edit.holding);
   const turnSession=session.current;
+  const thinkingStarted = useRef(0);
+  useLayoutEffect(() => {
+    thinkingStarted.current = performance.now();
+  }, [turnSession, lineId, fen, running, settingsOpen]);
+
   useLayoutEffect(()=>{
     setTyping(false);
     if(!waitingForAnswer) return;
+    // Activity may extend the thinking window, but must never shorten it.
+    const remaining = coachDelay * 1000 - (performance.now() - thinkingStarted.current);
+    const wait = Math.max(remaining, edited ? 10000 : 0);
     let send:number | undefined;
     const start=window.setTimeout(()=>{
       setTyping(true);
@@ -426,9 +434,9 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
         setTyping(false);
         setIdeas(old=>[...old,ply]);
       },4000);
-    },edited ? 10000 : coachDelay*1000);
+    },wait);
     return ()=>{window.clearTimeout(start);window.clearTimeout(send)};
-  },[waitingForAnswer,turnSession,ply,coachDelay,lineId,edit]);
+  },[waitingForAnswer,turnSession,ply,coachDelay,lineId,fen,edit,edited]);
   async function showHint(){
     if (hint) {setHint(false);return;}
     const id=++hintRequest.current;
