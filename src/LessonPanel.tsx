@@ -252,18 +252,33 @@ export function LessonPicker({
   );
 }
 
-function DelayedCoachMessage({ text, concealed }: { text: string; concealed: boolean }) {
-  const [visible, setVisible] = useState(false);
+export function CoachTyping() {
+  return (
+    <span className="coach-typing" role="status" aria-label="Тренер печатает">
+      <i/><i/><i/>
+    </span>
+  );
+}
+
+function DelayedCoachMessage({ text, concealed, historical = false }: {
+  text: string;
+  concealed: boolean;
+  historical?: boolean;
+}) {
+  const [visible, setVisible] = useState(historical);
   const message = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
+    if (visible) return;
     const timer = window.setTimeout(() => setVisible(true), 1500);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [visible]);
   useLayoutEffect(() => {
     const thread = message.current?.closest(".trainer-tab-body");
     if (thread) thread.scrollTop = thread.scrollHeight;
   }, [visible]);
-  return visible ? <p className="thought" aria-hidden={concealed} ref={message}>{text.trimEnd().replace(/\.+$/, "")}</p> : null;
+  return visible
+    ? <p className="thought" aria-hidden={concealed} ref={message}>{text.trimEnd().replace(/\.+$/, "")}</p>
+    : <CoachTyping />;
 }
 
 export function CoachThread({
@@ -317,8 +332,8 @@ export function CoachThread({
         if (!own(i) || i < first) return null;
         const note = trainerNotes[moves.slice(0, i + 1).join(" ")];
         return (
-          <div key={i}>
-            <DelayedCoachMessage concealed={concealed} text={lastMoveText(moves, i)} />
+          <div key={lesson.id + ":" + i}>
+            <DelayedCoachMessage historical={i < ply} concealed={concealed} text={lastMoveText(moves, i)} />
             {tries
               .filter((t) => t.ply === i)
               .map((t, index) => (
@@ -327,12 +342,10 @@ export function CoachThread({
                     <p className="my-move">{numbered(t.san, i)}</p>
                     <span>{t.optimal?"Оптимальный":"Неоптимальный ход"}</span>
                   </div>
-                  {t.optimal && <DelayedCoachMessage concealed={concealed} text="Stockfish тоже выбрал этот ход. Сейчас мы учим другую линию" />}
+                  {t.optimal && <DelayedCoachMessage historical={i < ply} concealed={concealed} text="Stockfish тоже выбрал этот ход. Сейчас мы учим другую линию" />}
                 </div>
               ))}
-            {i===ply && active && typing && <p className="thought coach-typing" role="status">
-              Тренер печатает<span aria-hidden="true"><i/><i/><i/></span>
-            </p>}
+            {i===ply && active && typing && <CoachTyping />}
             {ideas.includes(i) && note && <p className="thought" aria-hidden={concealed}>{note.trimEnd().replace(/\.+$/, "")}</p>}
             {ply > i && <p className="my-move">{numbered(san, i)}{reactions[i] && <span className="coach-reaction">{reactions[i]}</span>}</p>}
           </div>

@@ -9,7 +9,7 @@ import { openingCoverage } from "../shared/coverage";
 import { trainerNotes } from "../shared/trainer-notes";
 import { authorOrder, preferredLesson } from "../shared/lesson-source";
 import { courseEntry } from "../shared/curriculum";
-import { MoveComposer, CoachThread, LessonPicker, LessonSource } from "./LessonPanel";
+import { MoveComposer, CoachTyping, CoachThread, LessonPicker, LessonSource } from "./LessonPanel";
 import { drawLesson, repertoireReply, continuationLine } from "../shared/training-choice";
 import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -985,7 +985,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
   const lessonInfo=theory && !freeContinuation && line ? courseEntry(lineId) : undefined;
   const currentNote=lessonInfo && running && sideTab==="coach" && at(path).turn()===rep.color
     ? ideas.includes(ply) ? trainerNotes[lessonInfo.san.split(" ").slice(0,ply+1).join(" ")]
-      : typing ? "печатает…" : undefined
+      : typing ? <CoachTyping /> : undefined
     : undefined;
   const showNextLesson=theory && !running && !exploring && !freeContinuation && results.length>0 && lessons.length>1;
   const canContinue = theory && !running && !exploring && line && path.length > theoryStart &&
@@ -1290,7 +1290,9 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
               ↺
             </button>
           </div>
-          {currentNote && <div className="compact-thought" aria-hidden={hideCoach && !typing}><strong>Тренер</strong> {currentNote.replace(/\.+$/, "")}</div>}
+          {currentNote && <div className="compact-thought" aria-hidden={hideCoach && !typing}>
+            {typeof currentNote === "string" ? <><strong>Тренер</strong> {currentNote.replace(/\.+$/, "")}</> : currentNote}
+          </div>}
           {showNextLesson && <button className="primary next-lesson" disabled={busy}
             onClick={()=>playTheory(lessons[(lessons.findIndex((l:any)=>l.id===lineId)+1)%lessons.length])}>
             Следующая ветка →
