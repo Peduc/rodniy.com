@@ -2452,12 +2452,12 @@ main:has(.library-controls) .page-title .eyebrow { display:none; }
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.board-head .sound-toggle {
+.board-head > .sound-toggle {
   background: transparent;
   border-color: transparent;
   color: var(--muted);
 }
-.board-head .sound-toggle:hover { background: #8882; }
+.board-head > .sound-toggle:hover { background: #8882; }
 .board-head .practice-light[aria-pressed="true"] { color:#916200; background:#ffefc2; border-color:#e0b440; }
 [data-theme="dark"] .board-head .practice-light[aria-pressed="true"] { color:#ffdc77; background:#514528; border-color:#aa8733; }
 
