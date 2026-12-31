@@ -1,6 +1,8 @@
 import {createServer} from 'node:http';
-import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
-import {lstatSync,readFileSync} from 'node:fs';
+import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto';
+import {promisify} from 'node:util';
+import {lstatSync,readFileSync,openSync,closeSync,writeFileSync,fchmodSync,fstatSync,fsyncSync,renameSync,unlinkSync,constants as fsConstants} from 'node:fs';
+import {dirname,basename,join} from 'node:path';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {pathToFileURL} from 'node:url';
@@ -8,7 +10,7 @@ import backend,{researchLocal} from './backend.mjs';
 import {Db} from './sqlite.mjs';
 
 const HOST='rodniy.com',ORIGIN='https://'+HOST,BASE='/family/';
-const SID='__Secure-family_session',CSRF='__Secure-family_login';
+const SID='__Secure-family_session',CSRF='__Secure-family_login',CHANGE_CSRF='__Secure-family_change';
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const SESSION_MS=12*60*60*1000,MAX_SESSIONS=64;
 const headers={
@@ -23,6 +25,77 @@ const token=()=>randomBytes(32).toString('base64url');
 const digest=s=>createHash('sha256').update(s,'utf8').digest();
 const matches=(a,b)=>typeof a==='string' && typeof b==='string' && TOKEN.test(a)&&TOKEN.test(b)&&timingSafeEqual(Buffer.from(a,'ascii'),Buffer.from(b,'ascii'));
 const keyFor=s=>digest(s).toString('hex');
+// Fixed KDF parameters (bounded ~32 MiB RAM; three passes). No parameters
+// supplied by a request or untrusted configuration are accepted.
+const deriveAsync=promisify(scrypt),KDF=Object.freeze({N:32768,r:8,p:3,maxmem:48*1024*1024});
+const KDF_PREFIX='scrypt-v1$32768$8$3$';
+const CURRENT_FILE='/data/access.sha256';
+function validInput(value){
+ return typeof value==='string' && Buffer.byteLength(value,'utf8')<=512 &&
+    value.length<=256 && !/[\u0000-\u001f\u007f]/.test(value) && value.isWellFormed();
+}
+function validNew(value){return validInput(value)&&[...value].length>=12&&[...value].length<=128&&value.trim().length>0;}
+function fixedToken(s,n){
+ if(typeof s!=='string'||!(/^[A-Za-z0-9_-]+$/).test(s))throw Error('credential_unavailable');
+ const b=Buffer.from(s,'base64url');
+ if(b.length!==n||b.toString('base64url')!==s)throw Error('credential_unavailable');
+ return b;
+}
+export function loadCredential(path){
+ const fd=openSync(path,fsConstants.O_RDONLY|fsConstants.O_NOFOLLOW);
+ try{
+   const st=fstatSync(fd);
+   if(!st.isFile()||st.size>256)throw Error('credential_unavailable');
+   const raw=readFileSync(fd,'utf8'),encoded=raw.endsWith('\n')?raw.slice(0,-1):raw;
+   if(/^[0-9a-fA-F]{64}$/.test(encoded))return {raw,kind:'legacy',hash:Buffer.from(encoded,'hex')};
+   if(!encoded.startsWith(KDF_PREFIX))throw Error('credential_unavailable');
+   const parts=encoded.slice(KDF_PREFIX.length).split('$');
+   if(parts.length!==2)throw Error('credential_unavailable');
+   return {raw,kind:'scrypt',salt:fixedToken(parts[0],16),hash:fixedToken(parts[1],32)};
+ }finally{closeSync(fd);}
+}
+async function verifyCode(record,value){
+ if(!validInput(value))return false;
+ if(record.kind==='legacy'){
+   const same=timingSafeEqual(digest(value),record.hash);
+   return TOKEN.test(value)&&same;
+ }
+ const actual=await deriveAsync(Buffer.from(value,'utf8'),record.salt,32,KDF);
+ return timingSafeEqual(actual,record.hash);
+}
+async function encodeCode(value){
+ const salt=randomBytes(16),hash=await deriveAsync(Buffer.from(value,'utf8'),salt,32,KDF);
+ return KDF_PREFIX+salt.toString('base64url')+'$'+hash.toString('base64url')+'\n';
+}
+// Atomically replace the current record only if it is still the one verified.
+// A process-local KDF lock prevents concurrent expensive requests; an exclusive
+// short-lived lock file protects the compare/rename even between processes.
+function replaceCredential(path,expected,encoded){
+ const dir=dirname(path),lock=path+'.change.lock',temporary=join(dir,'.'+basename(path)+'.'+token()+'.tmp');
+ let lockFd=null,tempFd=null,dirFd=null,created=false,renamed=false,durable=false;
+ try{
+   lockFd=openSync(lock,fsConstants.O_WRONLY|fsConstants.O_CREAT|fsConstants.O_EXCL,0o600);
+   if(loadCredential(path).raw!==expected)throw Error('credential_changed');
+   dirFd=openSync(dir,fsConstants.O_RDONLY|fsConstants.O_DIRECTORY);
+   // Check directory fsync support before any visible change.
+   fsyncSync(dirFd);
+   tempFd=openSync(temporary,fsConstants.O_WRONLY|fsConstants.O_CREAT|fsConstants.O_EXCL,0o600);created=true;
+   fchmodSync(tempFd,0o600);writeFileSync(tempFd,encoded,'utf8');fsyncSync(tempFd);closeSync(tempFd);tempFd=null;
+   renameSync(temporary,path);renamed=true;
+   try{fsyncSync(dirFd);durable=true;}catch{}
+   return durable;
+ }catch(e){
+   // Never revert to the old record if rename already succeeded.
+   if(renamed)return false;
+   throw e;
+ }finally{
+   if(tempFd!==null)try{closeSync(tempFd);}catch{}
+   if(created&&!renamed)try{unlinkSync(temporary);}catch{}
+   if(dirFd!==null)try{closeSync(dirFd);}catch{}
+   if(lockFd!==null){try{closeSync(lockFd);}catch{}try{unlinkSync(lock);}catch{}}
+ }
+}
+
 function cookie(name,value,seconds){
  return name+'='+value+'; Path='+BASE+'; Max-Age='+seconds+'; Secure; HttpOnly; SameSite=Strict';
 }
@@ -42,22 +115,30 @@ function send(res,status,body='',extra={}){
  res.end(body);
 }
 const redirect=(res,target,cookies=[])=>send(res,303,'',{'Location':target,...(cookies.length?{'Set-Cookie':cookies}:{})});
-function formPage({kind,challenge,message=''}) {
- const login=kind==='login', title=login?'Семейное древо':'Выйти из анкеты?';
+function formPage({kind,challenge,message='',notice=''}) {
+ const login=kind==='login',change=kind==='change-code';
+ const title=login?'Семейное древо':change?'Сменить код доступа':'Выйти из анкеты?';
+ const field=(name,label,autocomplete,min='')=>'<label for="'+name+'">'+label+'</label><div class="input-row"><input id="'+name+'" type="password" name="'+name+'" autocomplete="'+autocomplete+'" autocapitalize="none" spellcheck="false" required maxlength="256"'+min+'><button type="button" class="toggle" data-for="'+name+'" aria-controls="'+name+'" aria-pressed="false">Показать</button></div>';
+ const inputs=login?field('password','Код доступа','current-password'):change?
+   field('current','Текущий код','current-password')+field('newCode','Новый код','new-password',' minlength="12"')+field('confirmCode','Повторите новый код','new-password',' minlength="12"'):'';
  return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>'+
- 'body{margin:0;padding:24px;min-height:80vh;display:grid;place-items:center;font:17px/1.5 system-ui,sans-serif;background:#eef4ff;color:#122746}main{background:white;padding:30px;border:1px solid #d5e0f1;border-radius:20px;width:min(100%,400px);box-sizing:border-box;box-shadow:0 16px 44px #142e5010}h1{font-size:24px;margin:0 0 12px}p{margin:0 0 18px}label{display:block;font-weight:600;margin-bottom:8px}input{box-sizing:border-box;width:100%;padding:14px;font:inherit;border-radius:8px;border:1px solid #90a4be}button,a{box-sizing:border-box;display:block;width:100%;padding:12px 18px;font:600 17px system-ui;text-align:center;border-radius:8px;text-decoration:none;margin-top:16px}button{background:#215dcc;color:#fff;border:none;cursor:pointer}a{color:#215dcc}.warn{color:#a32832}</style><main><h1>'+title+'</h1>'+
- (message?'<p class="warn" role="alert">'+message+'</p>':'')+
- '<p>'+(login?'Закрытое семейное пространство. Введите код доступа.':'На этом устройстве потребуется снова ввести код доступа.')+'</p>'+
- '<form method="post" action="./'+kind+'"><input type="hidden" name="csrf" value="'+challenge+'">'+
- (login?'<label for="password">Код доступа</label><input id="password" type="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required maxlength="43">':'')+
- '<button type="submit">'+(login?'Войти':'Выйти')+'</button></form>'+ (login?'':'<a href="./">Остаться</a>')+'</main></html>';
+ 'body{margin:0;padding:24px;min-height:80vh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;font:17px/1.5 system-ui,sans-serif;background:#eef4ff;color:#122746}main{background:white;padding:26px;border:1px solid #d5e0f1;border-radius:20px;width:min(100%,460px);min-width:0;box-sizing:border-box;box-shadow:0 16px 44px #142e5010}h1{font-size:24px;margin:0 0 12px}p{margin:0 0 18px}label{display:block;font-weight:600;margin:12px 0 6px}input{box-sizing:border-box;width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid #90a4be;min-width:0}.input-row{display:flex;gap:6px;align-items:stretch}button,a{box-sizing:border-box;display:block;width:100%;padding:12px 14px;font:600 16px system-ui;text-align:center;border-radius:8px;text-decoration:none;margin-top:16px}button{background:#215dcc;color:#fff;border:none;cursor:pointer}.toggle{width:auto;flex:none;margin:0;background:#eef4ff;color:#174992;padding:0 10px;font-size:13px}a{color:#215dcc}.warn{color:#a32832}.notice{background:#edf5ff;color:#164f92;padding:11px;border-radius:8px}.small{font-size:14px;color:#415775}@media(max-width:480px){body{padding:12px;min-height:80vh}main{padding:18px;border-radius:14px}h1{font-size:22px}p{margin-bottom:12px}label{margin-top:9px}input{padding:11px 9px}.toggle{padding:0 7px}button,a{margin-top:12px}.toggle{margin:0}}@media(prefers-color-scheme:dark){body{background:#0e192a;color:#e4ecf7}main{background:#142237;border-color:#394e69}input{background:#0d1929;color:#f0f5fc;border-color:#60758c}.toggle{background:#253752;color:#b6d1ff}a{color:#9bc1ff}.warn{color:#ff9ca7}.notice{background:#253752;color:#c4d9ff}.small{color:#a8bbd5}}</style><main><h1>'+title+'</h1>'+
+ (message?'<p class="warn" role="alert">'+message+'</p>':'')+(notice?'<p class="notice" role="status">'+notice+'</p>':'')+
+ '<p>'+(login?'Закрытое семейное пространство. Введите код доступа.':change?'Введите текущий код один раз, придумайте новый и повторите его. После смены всем участникам потребуется войти с новым кодом.':'На этом устройстве потребуется снова ввести код доступа.')+'</p>'+
+ '<form method="post" action="./'+kind+'"><input type="hidden" name="csrf" value="'+challenge+'">'+inputs+
+ (change?'<p class="small">Не менее 12 символов. Можно использовать длинную фразу, кириллицу и пробелы. Регистр и пробелы учитываются. Сохраните новый код в менеджере паролей.</p>':'')+
+ '<button type="submit">'+(login?'Войти':change?'Сменить код':'Выйти')+'</button></form>'+
+ (login?'<a href="./change-code">Сменить код доступа</a>':change?'<a href="./">Отмена</a>':'<a href="./">Остаться</a>')+'</main>'+
+ '<script nonce="'+challenge+'">for(const b of document.querySelectorAll("[data-for]"))b.addEventListener("click",()=>{const f=document.getElementById(b.dataset.for);const show=f.type==="password";f.type=show?"text":"password";b.textContent=show?"Скрыть":"Показать";b.setAttribute("aria-pressed",String(show));});</script></html>';
 }
-function loginPage(res,status=200,message=''){
- const nonce=token();
- return send(res,status,formPage({kind:'login',challenge:nonce,message}),{
-  'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':LOGIN_POLICY,
-  'Set-Cookie':cookie(CSRF,nonce,600),...(status===429?{'Retry-After':'60'}:{})});
+function formResponse(res,kind,status=200,message='',notice=''){
+ const nonce=token(),cname=kind==='login'?CSRF:CHANGE_CSRF;
+ return send(res,status,formPage({kind,challenge:nonce,message,notice}),{
+  'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':LOGIN_POLICY+"; script-src 'nonce-"+nonce+"'",
+  'Set-Cookie':cookie(cname,nonce,600),...(status===429?{'Retry-After':'60'}:{})});
 }
+function loginPage(res,status=200,message='',notice=''){return formResponse(res,'login',status,message,notice);}
+function changePage(res,status=200,message=''){return formResponse(res,'change-code',status,message);}
 async function readLimited(input,limit) {
  let total=0;const chunks=[];
  for await(const part of input){
@@ -79,9 +160,17 @@ async function streamResponse(res,response){
  if(!response.body){res.end();return;}
  await pipeline(Readable.fromWeb(response.body),res);
 }
-export function familyServer({db,page,profiles,passwordDigest,clock=()=>Date.now()}){
- if(!db||typeof page!=='string'||typeof profiles!=='string'||!Buffer.isBuffer(passwordDigest)||passwordDigest.length!==32)throw Error('configuration_unavailable');
+export function familyServer({db,page,profiles,credentialPath=CURRENT_FILE,clock=()=>Date.now()}){
+ if(!db||typeof page!=='string'||typeof profiles!=='string'||typeof credentialPath!=='string')throw Error('configuration_unavailable');
+ let credential=loadCredential(credentialPath),credentialBusy=false,activeApiWrites=0;
  const sessions=new Map(),failures=[];
+ function refreshCredential(){
+   try{
+     const fresh=loadCredential(credentialPath);
+     if(fresh.raw!==credential.raw){credential=fresh;sessions.clear();}
+   }catch{sessions.clear();throw Error('credential_unavailable');}
+   return credential;
+ }
  function clean(){
    const now=clock();for(const [key,s] of sessions)if(s.expire<=now)sessions.delete(key);
    while(failures.length&&failures[0]<=now-60_000)failures.shift();
@@ -105,31 +194,56 @@ export function familyServer({db,page,profiles,passwordDigest,clock=()=>Date.now
    const url=new URL(req.url,ORIGIN);
    if(url.origin!==ORIGIN)return jsonError(res,400,'invalid_request');
    const path=url.pathname,method=req.method,api=path.startsWith('/api/');
+   refreshCredential();
    const user=session(req);
-   if(path==='/login'){
-     if(method==='GET')return user?redirect(res,BASE):loginPage(res);
+   if(path==='/login'||path==='/change-code'){
+     const change=path==='/change-code',respond=change?changePage:loginPage;
+     if(method==='GET'){
+       if(change)return changePage(res);
+       if(user)return redirect(res,BASE);
+       return loginPage(res,200,'',url.searchParams.get('changed')==='1'?'Код изменён. Войдите с новым кодом.':url.searchParams.get('changed')==='check'?'Код заменён. Проверьте вход с новым кодом; подтверждение записи на диск не получено.':'');
+     }
      if(method!=='POST'||!trustedOrigin(req)||!formContent(req))return jsonError(res,403,'forbidden');
-     clean();
-     if(failures.length>=12){req.resume();return loginPage(res,429,'Слишком много попыток. Подождите минуту.');}
-     // Reserve the slot before reads to make concurrent submissions count.
-     failures.push(clock());
-     if(Number(req.headers['content-length'])>2048){req.resume();return jsonError(res,413,'too_large');}
+     if(Number(req.headers['content-length'])>8192){req.resume();return jsonError(res,413,'too_large');}
      let fields;
-     try{fields=formFields(await readLimited(req,2048),['csrf','password']);}catch{return jsonError(res,400,'invalid_request');}
-     const nonce=getCookie(req,CSRF);
-     if(!fields||!matches(fields.csrf,nonce))return jsonError(res,403,'forbidden');
-     const pwd=fields.password;
-     const calculated=digest(typeof pwd==='string'?pwd:'');
-     const same=timingSafeEqual(calculated,passwordDigest);
-     if(typeof pwd!=='string'||!TOKEN.test(pwd)||!same)return loginPage(res,401,'Не удалось войти. Проверьте код.');
-     return loginSuccess(req,res);
+     try{fields=formFields(await readLimited(req,8192),change?['csrf','current','newCode','confirmCode']:['csrf','password']);}
+     catch{return jsonError(res,400,'invalid_request');}
+     if(!fields||!matches(fields.csrf,getCookie(req,change?CHANGE_CSRF:CSRF)))return jsonError(res,403,'forbidden');
+     if(change){
+       if(!validNew(fields.newCode))return changePage(res,422,'Новый код должен содержать от 12 до 128 символов. Не используйте только пробелы или управляющие символы.');
+       if(fields.confirmCode!==fields.newCode)return changePage(res,422,'Новый код и подтверждение не совпали.');
+       if(fields.current===fields.newCode)return changePage(res,422,'Выберите новый код, отличный от текущего.');
+     }
+     clean();
+     if(failures.length>=12||credentialBusy)return respond(res,429,'Слишком много попыток или выполняется другая проверка. Повторите через минуту.');
+     failures.push(clock());credentialBusy=true;
+     try{
+       const verified=refreshCredential();
+       const ok=await verifyCode(verified,change?fields.current:fields.password);
+       if(!ok)return respond(res,401,change?'Текущий код неверен. Ничего не изменилось.':'Не удалось войти. Проверьте код.');
+       if(refreshCredential().raw!==verified.raw)return respond(res,409,'Код уже изменился. Введите действующий код.');
+       if(!change)return loginSuccess(req,res);
+       const encoded=await encodeCode(fields.newCode);
+       // Do not invalidate sessions in the middle of an admitted family write.
+       // No await between this check, atomic credential replacement and clearing.
+       if(activeApiWrites)return changePage(res,409,'Сейчас сохраняется анкета. Подождите и повторите смену кода.');
+       let durable;
+       try{durable=replaceCredential(credentialPath,verified.raw,encoded);}
+       catch{
+         refreshCredential();
+         return changePage(res,409,'Не удалось сохранить новый код. Возможно, он уже изменён на другом устройстве или хранилище недоступно.');
+       }
+       try{refreshCredential();}finally{sessions.clear();}
+       failures.length=0;
+       return redirect(res,BASE+'login?changed='+(durable?'1':'check'),[cookie(SID,'',0),cookie(CSRF,'',0),cookie(CHANGE_CSRF,'',0)]);
+     }finally{credentialBusy=false;}
    }
    if(!user){
      req.resume();
      return api?jsonError(res,401,'authentication_required'):redirect(res,BASE+'login');
    }
    if(path==='/logout'){
-     if(method==='GET')return send(res,200,formPage({kind:'logout',challenge:user.csrf}),{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':LOGIN_POLICY});
+     if(method==='GET')return send(res,200,formPage({kind:'logout',challenge:user.csrf}),{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':LOGIN_POLICY+"; script-src 'nonce-"+user.csrf+"'"});
      if(method!=='POST'||!trustedOrigin(req)||!formContent(req))return jsonError(res,403,'forbidden');
      if(Number(req.headers['content-length'])>2048){req.resume();return jsonError(res,413,'too_large');}
      let fields;try{fields=formFields(await readLimited(req,2048),['csrf']);}catch{return jsonError(res,400,'invalid_request');}
@@ -151,7 +265,10 @@ export function familyServer({db,page,profiles,passwordDigest,clock=()=>Date.now
    if(method==='POST'&&Number(req.headers['content-length'])>8*1024*1024+4096){req.resume();return jsonError(res,413,'too_large');}
    const request=new Request(ORIGIN+url.pathname+url.search,{method,headers:h,
      ...(method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})});
-   const response=await backend.fetch(request,{DB:db,KIN_PROFILES:profiles,PAGE:page});
+   let response;
+   if(method==='POST')activeApiWrites++;
+   try{response=await backend.fetch(request,{DB:db,KIN_PROFILES:profiles,PAGE:page});}
+   finally{if(method==='POST')activeApiWrites--;}
    return await streamResponse(res,response);
   }catch{
    // Never print request details, response payloads or exception messages.
@@ -167,11 +284,6 @@ function readFile(path,max){
  const st=lstatSync(path);
  if(!st.isFile()||st.size>max)throw Error('configuration_unavailable');
  return readFileSync(path,'utf8');
-}
-function passwordHash(){
- const encoded=readFile('/data/access.sha256',96);
- if(!/^[0-9a-fA-F]{64}\n?$/.test(encoded))throw Error('configuration_unavailable');
- return Buffer.from(encoded.slice(0,64),'hex');
 }
 async function main(){
  let db;
@@ -189,7 +301,7 @@ async function main(){
    if(process.argv.length!==2)throw Error('bad_cli_request');
    const page=readFile('/app/index.html',4*1024*1024);
    const profiles=readFile('/data/display-profiles.json',4096);
-   const server=familyServer({db,page,profiles,passwordDigest:passwordHash()});
+   const server=familyServer({db,page,profiles,credentialPath:CURRENT_FILE});
    server.on('error',()=>{process.stderr.write('server_unavailable\n');process.exitCode=1;try{db.close();}catch{}});
    server.listen(3000,'0.0.0.0');
    const stop=()=>{server.close(()=>{try{db.close();}catch{};process.exitCode=0;});};

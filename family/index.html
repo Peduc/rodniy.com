@@ -565,6 +565,9 @@ dialog::backdrop,.kg-dialog::backdrop{background:var(--dialog-overlay)}
  .kpd-check-status{grid-column:2}
 }
 
+
+.footer-access{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px 20px;text-align:center;margin:10px auto 24px}
+.footer-access a{display:inline-flex;align-items:center;min-height:44px;padding:6px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 </style>
 <style>.fr{--fr-blue:#174fb0;--fr-border:#d5e1f0;overflow-wrap:anywhere;min-width:0}
 .fr *{min-width:0}
@@ -704,7 +707,7 @@ html[data-theme="dark"] .fr a{color:var(--accent,#8dbdf5)}
 <div id="sync-banner" role="status" hidden></div>
 <main id="app" aria-label="Семейная история"></main>
 <div id="status" role="status" aria-live="polite" hidden></div>
-<footer id="foot">Ответы не отправляются автоматически.</footer><div style="text-align:center;margin:12px auto 28px"><a style="color:var(--muted)" href="./logout">Выйти</a></div>
+<footer id="foot">Ответы не отправляются автоматически.</footer><nav class="footer-access" aria-label="Доступ к семейному древу"><a id="change-code-footer" href="./change-code">Сменить код</a><a href="./logout">Выйти</a></nav>
 <noscript>Откройте эту страницу в браузере с поддержкой JavaScript.</noscript>
 </div>
 <input type="file" id="file" accept=".json,application/json" aria-label="Файл с вашими ответами">
@@ -2429,6 +2432,8 @@ function storagePage(){
  if(hasData())put(section(button("Скачать текущие ответы в JSON",saveJson),button("Посмотреть и передать ответы",()=>go("export"))));
  if(!locked)put(section(button("Открыть ответы из файла JSON",()=>file.click())));
  put(localRecoveryPanel());
+ const codeLink=el("a",{href:"./change-code",text:"Сменить код",class:"filebutton"});guardCodeLink(codeLink);
+ put(section(codeLink,p("Код общий для всей семьи. После смены передайте новый код членам семьи самостоятельно.","small")));
  put(el("h2",{text:"История версий"}),el("div",{id:"history-panel"}));drawHistory();
  put(section(button("Вернуться к заполнению",()=>go("hub"),"quiet")));
 }
@@ -2808,5 +2813,22 @@ if(root)root.KinScore=api;
   window.familyRenderRelationDetails=relationDetails;
 })();
 
+function guardCodeLink(link){
+ if(!link)return;
+ function protect(e){
+  if(document.querySelector("dialog[open]")){
+   e.preventDefault();toast("Сначала завершите или отмените редактирование.");return;
+  }
+  if(!ready||dirty||pending||busy||locked){
+   e.preventDefault();
+   if(phase==="conflict"){toast("Сначала разрешите конфликт сохранения в разделе «Сохранение и история».");return;}
+   if(ready&&dirty&&!busy&&!locked)sync(true);
+   toast("Сначала дождитесь сохранения ответов. Затем снова нажмите «Сменить код».");
+  }
+ }
+ link.addEventListener("click",protect);
+ link.addEventListener("auxclick",protect);
+}
+guardCodeLink(document.getElementById("change-code-footer"));
 initialLoad();
 </script></body></html>
