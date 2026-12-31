@@ -882,7 +882,7 @@ export function Repertoire({ training, target, fail, navigate, coachDelay, coach
       if (followLine) {
         if (r.correct) {
           setResults([...results,previous ? "error" : "book"]);
-          if (Math.random() < 0.35) {
+          if (Math.random() < 0.15) {
             const icons = ["❤️", "🔥", "👍", "👏", "⭐"];
             const icon = icons[Math.floor(Math.random() * icons.length)];
             setReactions(old => ({...old, [ply]: icon}));
