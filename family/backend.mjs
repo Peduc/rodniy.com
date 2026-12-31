@@ -1,5 +1,7 @@
 /* Self-hosted family API; HTTP session gate is in server.mjs. */
-const FORM_VERSION = '1.1.0';
+import {randomBytes} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+const FORM_VERSION = '1.2.0';
 const SCHEMA_VERSION = 1;
 const MAX_DOCUMENT_SIZE = 8 * 1024 * 1024;
 const MAX_BODY = MAX_DOCUMENT_SIZE + 4096;
@@ -36,8 +38,168 @@ const kinship = enumOf('unknown biological legal step household other');
 const anchorRelation = enumOf('mother father mothers_mother mothers_father fathers_mother fathers_father sister brother partner child other unknown');
 const relation = enumOf('mother father sister brother partner child grandmother grandfather other unknown');
 const keyOK = (s,prefix) => textField(s,80) && s.startsWith(prefix) && /^[a-z0-9-]+$/.test(s);
+const ARCHIVE_FIELDS=new Set('fullName maidenName otherNames birthDate birthPlace parents siblings spouses children marriageDate marriagePlace residence moves occupation service deathDate deathPlace burial memories source evidence'.split(' '));
+const PRIVATE_FIELDS=new Set('fullName parents siblings spouses children memories source evidence'.split(' '));
+const FILE_TYPES=new Set(['image/jpeg','image/png','image/webp','application/pdf']);
+const IMAGE_TYPES=new Set(['image/jpeg','image/png','image/webp']);
+const MAX_FILE_SIZE=10*1024*1024,FILE_QUOTA=64*1024*1024,DB_UPLOAD_LIMIT=96*1024*1024,DB_UPLOAD_MARGIN=1024*1024;
+const FILE_ID=/^[0-9a-f]{32}$/;
+const fileId=v=>typeof v==='string'&&FILE_ID.test(v);
+const safeName=v=>typeof v==='string'&&v.length>0&&v.length<=180&&v.trim().length>0&&v.isWellFormed()&&!/[\u0000-\u001f\u007f/\\]/.test(v)&&v!=='.'&&v!=='..';
+const validFileRef=v=>exact(v,['id','name','type','size'])&&fileId(v.id)&&safeName(v.name)&&FILE_TYPES.has(v.type)&&Number.isSafeInteger(v.size)&&v.size>0&&v.size<=MAX_FILE_SIZE;
+const fileRef=row=>({id:row.id,name:row.name,type:row.mime,size:row.size});
+const matchesFile=(ref,row)=>!!row&&ref.id===row.id&&ref.name===row.name&&ref.type===row.mime&&ref.size===row.size;
+const personStatus=(data,id)=>id==='mother-of-author'||id==='p-author'?'living':data.people.find(p=>p.id===id)?.life_status;
+const validField=(name,value,status)=>ARCHIVE_FIELDS.has(name)&&textField(value,name==='fullName'?600:2000)&&(status==='deceased'||PRIVATE_FIELDS.has(name));
+function validArchive(data){
+ if(!Object.hasOwn(data,'archive'))return true;
+ const a=data.archive;
+ if(a===null||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length>302)return false;
+ for(const [id,entry] of Object.entries(a)){
+   const status=personStatus(data,id);
+   if(!status||!exact(entry,['fields','photo','documents'])||entry.fields===null||typeof entry.fields!=='object'||Array.isArray(entry.fields)
+      ||Object.entries(entry.fields).some(([key,value])=>!validField(key,value,status))
+      ||(entry.photo!==null&&(!validFileRef(entry.photo)||!IMAGE_TYPES.has(entry.photo.type)))
+      ||!Array.isArray(entry.documents)||entry.documents.length>30)return false;
+   const ids=new Set(entry.photo?[entry.photo.id]:[]);
+   for(const ref of entry.documents){if(!validFileRef(ref)||ids.has(ref.id))return false;ids.add(ref.id);}
+ }
+ return true;
+}
+function referencedFiles(data){
+ const refs=[];
+ for(const v of Object.values(data.archive||{})){if(v.photo)refs.push(v.photo);refs.push(...v.documents);}
+ return refs;
+}
+async function existingFiles(db,data){
+ const refs=new Map();
+ for(const ref of referencedFiles(data)){
+   if(refs.has(ref.id)&&!matchesFile(ref,{...refs.get(ref.id),mime:refs.get(ref.id).type}))return false;
+   refs.set(ref.id,ref);
+ }
+ const all=[...refs.keys()];
+ for(let i=0;i<all.length;i+=128){
+   const group=all.slice(i,i+128);
+   const {results}=await db.prepare('SELECT id,name,mime,size FROM family_files WHERE id IN ('+group.map(()=>'?').join(',')+')').bind(...group).all();
+   if(results.length!==group.length||results.some(row=>!matchesFile(refs.get(row.id),row)))return false;
+ }
+ return true;
+}
+function correctSignature(type,body){
+ const b=Buffer.from(body);let n=b.length;
+ if(type==='image/jpeg')return n>=5&&b[0]===255&&b[1]===216&&b[2]===255&&b[n-2]===255&&b[n-1]===217;
+ if(type==='image/png')return n>=45&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&
+    b.readUInt32BE(8)===13&&b.toString('latin1',12,16)==='IHDR'&&b.readUInt32BE(n-12)===0&&b.toString('latin1',n-8,n-4)==='IEND';
+ if(type==='image/webp')return n>=20&&b.toString('latin1',0,4)==='RIFF'&&b.readUInt32LE(4)===n-8&&
+    b.toString('latin1',8,12)==='WEBP'&&['VP8 ','VP8L','VP8X'].includes(b.toString('latin1',12,16));
+ if(type==='application/pdf')return n>=16&&/^%PDF-(?:1\.[0-7]|2\.0)(?:[\r\n]|$)/.test(b.subarray(0,16).toString('latin1'))&&/%%EOF[\x00\t\r\n ]*$/.test(b.subarray(Math.max(0,n-1024)).toString('latin1'));
+ return false;
+}
+async function binaryBody(request){
+ if(!request.body)return null;
+ const reader=request.body.getReader();const chunks=[];let count=0;
+ try{
+   for(;;){
+     const {done,value}=await reader.read();if(done)break;
+     count+=value.byteLength;if(count>MAX_FILE_SIZE){void reader.cancel().catch(()=>{});return false;}
+     chunks.push(Buffer.from(value));
+   }
+   return Buffer.concat(chunks,count);
+ }catch{return null;}
+}
+async function storeFile(db,name,type,body,origin){
+ if(!safeName(name)||!FILE_TYPES.has(type))return failure(!FILE_TYPES.has(type)?'unsupported_file_type':'invalid_file',!FILE_TYPES.has(type)?415:422);
+ if(!body||!body.length)return failure('invalid_file');
+ if(body.length>MAX_FILE_SIZE)return failure('too_large',413);
+ if(!correctSignature(type,body))return failure('invalid_file');
+ const id=randomBytes(16).toString('hex'),sum=await fingerprint(body),size=body.length;
+ const [,after]=await db.batch([
+   db.prepare('INSERT INTO family_files(id,name,mime,size,sha256,origin,created_at,content) SELECT ?1,?2,?3,?4,?5,?6,?7,?8 WHERE COALESCE((SELECT SUM(size) FROM family_files),0)+?4<=?9 AND (SELECT page_count FROM pragma_page_count)*(SELECT page_size FROM pragma_page_size)+?4+?10<=?11 ON CONFLICT DO NOTHING').bind(id,name,type,size,sum,origin,new Date().toISOString(),body,FILE_QUOTA,DB_UPLOAD_MARGIN,DB_UPLOAD_LIMIT),
+   db.prepare('SELECT id,name,mime,size FROM family_files WHERE origin=?1 AND name=?2 AND mime=?3 AND size=?4 AND sha256=?5').bind(origin,name,type,size,sum)
+ ]);
+ const row=after.results[0];
+ if(!row)return failure('storage_quota',507);
+ // A duplicate reference is only returned if the previously stored content
+ // still matches its digest. The two uploader scopes deduplicate separately.
+ if(row.id!==id&&!await verifiedFile(db,row.id,fileRef(row)))return failure('file_integrity',503);
+ return reply({file:fileRef(row)});
+}
+async function verifiedFile(db,id,ref=null){
+ const row=await db.prepare('SELECT * FROM family_files WHERE id=?1').bind(id).first();
+ if(!row||ref&&!matchesFile(ref,row))return null;
+ if(!(row.content instanceof Uint8Array)||row.content.length!==row.size||await fingerprint(row.content)!==row.sha256)throw Error('file_integrity');
+ return row;
+}
+function disposition(row){
+ const suffix={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[row.mime];
+ const escaped=encodeURIComponent(row.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+ return (row.mime==='application/pdf'?'attachment':'inline')+'; filename="family-file.'+suffix+'"; filename*=UTF-8\'\''+escaped;
+}
+async function binaryFile(db,id){
+ const row=await verifiedFile(db,id);
+ if(!row)return failure('not_found',404);
+ return new Response(row.content,{headers:{...safeHeaders,'Content-Type':row.mime,'Content-Length':String(row.size),'Content-Disposition':disposition(row),'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; sandbox",'X-Frame-Options':'DENY'}});
+}
+async function snapshotData(db,row){
+ const response=await readSnapshot(db,row);
+ if(!response.ok)throw Error('invalid_snapshot');
+ return (await response.json()).data;
+}
+async function submittedProjection(db,row){
+ const data=await snapshotData(db,row);
+ if(!Object.hasOwn(data,'archive'))return data;
+ // The original ledger and family-only views stay immutable. Do not expose
+ // archive metadata, file names/IDs, or even empty archive entries of living,
+ // unknown-status, or the two reserved live profiles to local research.
+ const kept={};
+ for(const [id,entry] of Object.entries(data.archive))if(personStatus(data,id)==='deceased')kept[id]=entry;
+ return {...data,archive:kept};
+}
+const RESEARCH_RELATIONS=new Set(['mother','father','sister','brother','partner','child','other']);
+const RESEARCH_STAGES=new Set(['queued','working','needs_info','ready','no_match']);
+function validSuggestion(s){
+ if(!s||typeof s!=='object'||Array.isArray(s))return false;
+ if(s.field==='photo'||s.field==='document')return exact(s,['field','file'])&&validFileRef(s.file)&&(s.field!=='photo'||IMAGE_TYPES.has(s.file.type));
+ if(s.field==='relationship')return exact(s,['field','relation','relativeTo'])&&RESEARCH_RELATIONS.has(s.relation)&&keyOK(s.relativeTo,'p-');
+ if(s.field==='relative')return exact(s,['field','relation','name'])&&RESEARCH_RELATIONS.has(s.relation)&&textField(s.name,600)&&!!s.name.trim();
+ return exact(s,['field','value'])&&ARCHIVE_FIELDS.has(s.field)&&textField(s.value,s.field==='fullName'?600:2000);
+}
+async function permittedSuggestions(db,items){
+ const proposed=items.filter(i=>i.suggestion||Object.hasOwn(i,'stage'));
+ if(!proposed.length)return true;
+ const previous=await db.prepare(REPORT_HEAD).first();
+ const prior=new Map((previous?JSON.parse(previous.report):[]).map(i=>[i.id,i]));
+ const fresh=proposed.filter(i=>!isDeepStrictEqual(prior.get(i.id),i));
+ if(!fresh.length)return true;
+ const submitted=await db.prepare("SELECT * FROM family_revisions WHERE kind='submitted' ORDER BY revision DESC LIMIT 1").first();
+ if(!submitted)return false;
+ const data=await submittedProjection(db,submitted);
+ const submittedRefs=new Map(referencedFiles(data).map(ref=>[ref.id,ref]));
+ for(const item of fresh){
+   if(personStatus(data,item.personId)!=='deceased')return false;
+   const s=item.suggestion;
+   if(!s)continue; // an explicit stage alone does not propose a mutation
+   if(s.field==='relationship'){
+     // Direction: item.personId is relation FOR s.relativeTo. No draft
+     // lookup and no links to living/unknown/reserved profile persons.
+     if(s.relativeTo===item.personId||personStatus(data,s.relativeTo)!=='deceased')return false;
+   }else if(s.field==='relative'){
+     // A newly found deceased candidate is relation FOR item.personId.
+     // The family may review and add it; the report never creates a card.
+     continue;
+   }else if(s.file){
+     const row=await db.prepare('SELECT id,name,mime,size,origin FROM family_files WHERE id=?1').bind(s.file.id).first();
+     if(!matchesFile(s.file,row))return false;
+     if(row.origin!=='research'&&!matchesFile(s.file,{...submittedRefs.get(s.file.id),mime:submittedRefs.get(s.file.id)?.type}))return false;
+   }else if(!validField(s.field,s.value,'deceased'))return false;
+ }
+ return true;
+}
+
 function validDocument(d) {
-  if (!exact(d,['schema','version','interview_id','created_at','updated_at','respondent','narrative','materials','people'])
+  const keys=['schema','version','interview_id','created_at','updated_at','respondent','narrative','materials','people'];
+  if(d&&Object.hasOwn(d,'archive'))keys.push('archive');
+  if (!exact(d,keys)
     || d.schema!=='family-root-interview' || d.version!==SCHEMA_VERSION
     || !keyOK(d.interview_id,'i-') || !dateStamp(d.created_at) || !dateStamp(d.updated_at)
     || !exact(d.respondent,['role','label','living_status']) || d.respondent.role!=='mother_of_author'
@@ -76,7 +238,7 @@ function validDocument(d) {
     if (r.relative_to==='mother-of-author' ? !anchorRelation(r.code) :
         !keyOK(r.relative_to,'p-') || r.relative_to===p.id || !ids.has(r.relative_to) || !relation(r.code)) return false;
   }
-  return true;
+  return validArchive(d);
 }
 
 // Split on code-point boundaries, comfortably below D1’s 2 MB per-row limit.
@@ -159,10 +321,17 @@ async function commit(db,b,restore) {
     const old=await db.prepare(VERSION).bind(b.revision).first();
     if (!old) return failure('not_found',404);
     if (old.schema_version!==SCHEMA_VERSION) return failure('incompatible_version');
+    const restored=await snapshotData(db,old);
+    if(!validArchive(restored)||!await existingFiles(db,restored))return failure('missing_file',409);
     origin=old.revision; kind='restore'; bodyRevision=old.body_revision;
     checksum=old.checksum; peopleCount=old.people_count; nChunks=old.chunk_count; bytes=old.byte_count;
   } else {
     if (!['manual','auto','import','submitted'].includes(b.kind) || !validDocument(b.data)) return failure('invalid_document');
+    if(!Object.hasOwn(b.data,'archive')&&b.baseRevision){
+      const base=await db.prepare(HEAD).first();
+      if(base&&base.revision===b.baseRevision&&Object.hasOwn(await snapshotData(db,base),'archive'))return reply({error:'archive_required',revision:base.revision},409);
+    }
+    if(!await existingFiles(db,b.data))return failure('missing_file',422);
     const raw=JSON.stringify(b.data),encoded=utf8.encode(raw);
     if (encoded.length>MAX_DOCUMENT_SIZE) return failure('too_large',413);
     checksum=await fingerprint(encoded); bytes=encoded.length;
@@ -187,6 +356,8 @@ function validResearch(items) {
   for (const x of items) {
     const keys=['id','status','title','text','source','url','date'];
     if (x && Object.hasOwn(x,'personId')) keys.push('personId');
+    if (x && Object.hasOwn(x,'suggestion')) keys.push('suggestion');
+    if (x && Object.hasOwn(x,'stage')) keys.push('stage');
     if (!exact(x,keys) || !textField(x.id,80) || !/^[a-zA-Z0-9_-]+$/.test(x.id) || ids.has(x.id)
       || !['confirmed','hypothesis','question'].includes(x.status)
       || !textField(x.title,250) || !x.title.trim() || !textField(x.text,5000) || !x.text.trim()
@@ -194,6 +365,8 @@ function validResearch(items) {
       || !textField(x.url,1500) || !textField(x.date,10) || !/^\d{4}-\d\d-\d\d$/.test(x.date)
       || !Number.isFinite(Date.parse(x.date)) || new Date(x.date).toISOString().slice(0,10)!==x.date
       || (x.personId!==undefined && !(x.personId==='mother-of-author' || keyOK(x.personId,'p-')))) return false;
+    if(Object.hasOwn(x,'suggestion')&&(!x.personId||!x.source.trim()||!validSuggestion(x.suggestion)))return false;
+    if(Object.hasOwn(x,'stage')&&(!x.personId||!RESEARCH_STAGES.has(x.stage)))return false;
     if (x.url) {
       try {
         const u=new URL(x.url);
@@ -207,12 +380,30 @@ function validResearch(items) {
 const REPORT_HEAD='SELECT * FROM family_research ORDER BY revision DESC LIMIT 1';
 const reportView = r => r ? {revision:r.revision,savedAt:r.saved_at,items:JSON.parse(r.report)}
   : {revision:0,savedAt:null,items:[]};
+// Family UI only: roster pinned to the latest explicit submitted snapshot,
+// not the mutable draft, profile config, or current family head.
+async function familyReportView(db){
+ const [r,submittedRows]=await db.batch([
+   db.prepare(REPORT_HEAD),
+   db.prepare("SELECT * FROM family_revisions WHERE kind='submitted' ORDER BY revision DESC LIMIT 1")
+ ]);
+ const report=reportView(r.results[0]),submitted=submittedRows.results[0];
+ if(!submitted)return {...report,people:[]};
+ const data=await submittedProjection(db,submitted);
+ const people=data.people.filter(p=>personStatus(data,p.id)==='deceased').map(p=>({
+   personId:p.id,
+   label:data.archive?.[p.id]?.fields?.fullName?.trim()||p.names_as_recalled.trim()||'Имя не указано',
+   revision:submitted.revision,savedAt:submitted.saved_at
+ }));
+ return {...report,people};
+}
 async function publish(db,b) {
   if (!exact(b,['baseRevision','requestId','items']) || !isRevision(b.baseRevision,0) ||
     typeof b.requestId!=='string' || !/^[A-Za-z0-9_-]{12,90}$/.test(b.requestId) || !validResearch(b.items))
     return failure('invalid_report');
   const raw=JSON.stringify(b.items);
   if (utf8.encode(raw).length>512*1024) return failure('too_large',413);
+  if(!await permittedSuggestions(db,b.items))return failure('invalid_suggestion');
   const [,after]=await db.batch([
     db.prepare('INSERT INTO family_research(revision,request_key,saved_at,schema_version,report) '+
       'SELECT ?1+1,?2,?3,1,?4 WHERE ?1=COALESCE((SELECT MAX(revision) FROM family_research),0) '+
@@ -312,13 +503,25 @@ async function handle(request,env) {
     if (path==='/api/history') return listRevisions(db,url.searchParams,false);
     const match=path.match(/^\/api\/history\/([1-9]\d{0,15})$/);
     if (match && isRevision(Number(match[1]))) return readSnapshot(db,await db.prepare(VERSION).bind(Number(match[1])).first());
-    if(path==='/api/research') return reply(reportView(await db.prepare(REPORT_HEAD).first()));
+    if(path==='/api/research') return reply(await familyReportView(db));
     if(path==='/api/export') return archive(db);
+    const file=path.match(/^\/api\/files\/([0-9a-f]{32})$/);
+    if(file)return binaryFile(db,file[1]);
     return failure('not_found',404);
   }
-  if (method!=='POST' || (path!=='/api/state' && path!=='/api/restore')) return failure('method_not_allowed',405);
+  if (method!=='POST' || (path!=='/api/state' && path!=='/api/restore' && path!=='/api/files')) return failure('method_not_allowed',405);
   if (headers.get('X-Family-Write')!=='1' || (origin===null && source!==null))
     return failure('forbidden',403);
+  if(path==='/api/files'){
+    if(origin!==url.origin)return failure('forbidden',403);
+    const type=(headers.get('content-type')||'').toLowerCase();
+    if(!FILE_TYPES.has(type))return failure('unsupported_file_type',415);
+    let name;try{name=decodeURIComponent(headers.get('X-File-Name')||'');}catch{return failure('invalid_file');}
+    if(!safeName(name))return failure('invalid_file');
+    if(Number(headers.get('content-length'))>MAX_FILE_SIZE)return failure('too_large',413);
+    const body=await binaryBody(request);if(body===false)return failure('too_large',413);
+    return storeFile(db,name,type,body,'family');
+  }
   if ((headers.get('content-type')||'').toLowerCase().split(';')[0].trim()!=='application/json')
     return failure('json_required',415);
   if (Number(headers.get('content-length'))>MAX_BODY) return failure('too_large',413);
@@ -342,8 +545,28 @@ export async function researchLocal(db, method, path, data=null) {
     const url=new URL(path,'https://rodniy.com'), p=url.pathname;
     if(method==='GET' && p==='/api/submissions') return listRevisions(db,url.searchParams,true);
     const match=p.match(/^\/api\/submissions\/([1-9]\d{0,15})$/);
-    if(method==='GET' && match && isRevision(Number(match[1])))
-      return readSnapshot(db,await db.prepare(VERSION+" AND kind='submitted'").bind(Number(match[1])).first());
+    if(method==='GET' && match && isRevision(Number(match[1]))){
+      const row=await db.prepare(VERSION+" AND kind='submitted'").bind(Number(match[1])).first();
+      if(!row)return failure('not_found',404);
+      return reply({...meta(row),data:await submittedProjection(db,row)});
+    }
+    const fileMatch=p.match(/^\/api\/submissions\/([1-9]\d{0,15})\/files\/([0-9a-f]{32})$/);
+    if(method==='GET'&&fileMatch&&isRevision(Number(fileMatch[1]))){
+      const row=await db.prepare(VERSION+" AND kind='submitted'").bind(Number(fileMatch[1])).first();
+      if(!row)return failure('not_found',404);
+      const projected=await submittedProjection(db,row),ref=referencedFiles(projected).find(r=>r.id===fileMatch[2]);
+      if(!ref)return failure('not_found',404);
+      const record=await verifiedFile(db,ref.id,ref);
+      if(!record)return failure('not_found',404);
+      return reply({file:fileRef(record),base64:Buffer.from(record.content).toString('base64')});
+    }
+    if(method==='POST'&&p==='/api/files'){
+      if(!exact(data,['name','type','base64'])||typeof data.base64!=='string')return failure('invalid_file');
+      if(data.base64.length>4*Math.ceil(MAX_FILE_SIZE/3))return failure('too_large',413);
+      const body=Buffer.from(data.base64,'base64');
+      if(body.toString('base64')!==data.base64)return failure('invalid_file');
+      return storeFile(db,data.name,data.type,body,'research');
+    }
     if(method==='GET' && p==='/api/research') return reply(reportView(await db.prepare(REPORT_HEAD).first()));
     if(method==='POST' && p==='/api/research') return publish(db,data);
     return failure('not_found',404);

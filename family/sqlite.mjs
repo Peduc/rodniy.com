@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { lstatSync } from 'node:fs';
 
+const FILE_SCHEMA="CREATE TABLE IF NOT EXISTS family_files (\n  id TEXT PRIMARY KEY CHECK (length(id)=32 AND id NOT GLOB '*[^0-9a-f]*'),\n  name TEXT NOT NULL,\n  mime TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp','application/pdf')),\n  size INTEGER NOT NULL CHECK (size > 0 AND size <= 10485760),\n  sha256 TEXT NOT NULL CHECK (length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'),\n  origin TEXT NOT NULL CHECK (origin IN ('family','research')),\n  created_at TEXT NOT NULL,\n  content BLOB NOT NULL CHECK (typeof(content)='blob' AND length(content)=size)\n);\n";
+
 // D1-compatible subset used by backend.mjs. Each batch is synchronous and
 // commits atomically; independent CLI processes share the WAL database.
 export class Db {
@@ -14,6 +16,8 @@ export class Db {
         this.sql.prepare('SELECT revision,part_no,payload FROM family_parts LIMIT 0').all();
         this.sql.prepare('SELECT revision,request_key,report FROM family_research LIMIT 0').all();
       }
+      // Idempotent additive migration, applied to older databases too.
+      this.sql.exec('BEGIN IMMEDIATE;'+FILE_SCHEMA+'CREATE UNIQUE INDEX IF NOT EXISTS family_files_dedup ON family_files(origin,name,mime,size,sha256);COMMIT;');
     } catch { this.sql.close(); throw Error('database_unavailable'); }
   }
   prepare(sql) {
