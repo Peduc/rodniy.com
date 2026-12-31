@@ -390,11 +390,20 @@ async function familyReportView(db){
  const report=reportView(r.results[0]),submitted=submittedRows.results[0];
  if(!submitted)return {...report,people:[]};
  const data=await submittedProjection(db,submitted);
- const people=data.people.filter(p=>personStatus(data,p.id)==='deceased').map(p=>({
-   personId:p.id,
-   label:data.archive?.[p.id]?.fields?.fullName?.trim()||p.names_as_recalled.trim()||'Имя не указано',
-   revision:submitted.revision,savedAt:submitted.saved_at
- }));
+ // Metadata only, constrained to each deceased person's own archive in
+ // the submitted projection. Never consult the current family head or grant
+ // researcher access here; family-only download keeps its existing gate.
+ const metadata=({id,name,type,size})=>({id,name,type,size});
+ const people=data.people.filter(p=>personStatus(data,p.id)==='deceased').map(p=>{
+   const entry=data.archive?.[p.id];
+   return {
+     personId:p.id,
+     label:entry?.fields?.fullName?.trim()||p.names_as_recalled.trim()||'Имя не указано',
+     revision:submitted.revision,savedAt:submitted.saved_at,
+     documents:entry?.documents?.map(metadata)??[],
+     photo:entry?.photo?metadata(entry.photo):null
+   };
+ });
  return {...report,people};
 }
 async function publish(db,b) {

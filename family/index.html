@@ -623,6 +623,14 @@ dialog::backdrop,.kg-dialog::backdrop{background:var(--dialog-overlay)}
 .hub-actions button{flex:1 0 auto}
 @media(max-width:600px){.mast.mast-v2 #sections{grid-template-columns:repeat(3,minmax(0,1fr))}.hub-actions{width:100%}.hub-actions button{width:100%}}
 
+
+.submit-dialog{width:min(445px,calc(100vw - 28px));max-height:86vh;overflow-y:auto}
+.submit-dialog h2{font-size:1.35rem;margin:0 0 12px}
+.submit-dialog p{white-space:normal;overflow-wrap:anywhere}
+.submit-summary{padding:9px 11px;background:var(--surface-soft);border-radius:10px;font-size:.95rem;color:var(--blue);font-weight:650;line-height:1.4;margin:12px 0}
+.submit-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px;margin-top:18px}
+.submit-actions button{width:100%;min-height:48px;padding:9px 10px}
+@media(max-width:350px){.submit-actions{grid-template-columns:minmax(0,1fr)}}
 </style>
 <style>.fr{--fr-blue:#174fb0;--fr-border:#d5e1f0;overflow-wrap:anywhere;min-width:0}
 .fr *{min-width:0}
@@ -796,80 +804,105 @@ html[data-theme="dark"] .fr a{color:var(--accent,#8dbdf5)}
 </svg></template>
 
 <style>
-.fr-board{display:grid;gap:16px;min-width:0;color:var(--ink,#162a47)}
-.fr-board h1,.fr-board h2,.fr-board h3,.fr-board h4,.fr-board p{overflow-wrap:anywhere}
-.fr-board .fr-top{margin:0;gap:10px}
+
+/* Compact research matrix; this only widens the research screen. */
+#app[data-page]:not([data-page="tree"]):not([data-page="welcome"]):not([data-page="hub"]):has(>.fr-matrix){max-width:1120px;padding:clamp(15px,2.4vw,26px)}
+.fr-board.fr-matrix{display:grid;gap:15px;min-width:0;color:var(--ink)}
+#app .fr-matrix h1{font-size:clamp(1.4rem,2.05vw,1.75rem);line-height:1.2;letter-spacing:-.02em;margin:0}
+.fr-matrix h1,.fr-matrix h2,.fr-matrix h3,.fr-matrix p,.fr-matrix strong,.fr-matrix a{overflow-wrap:anywhere}
+.fr-matrix .fr-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.fr-matrix .fr-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.fr-matrix .fr-actions button,.fr-matrix .fr-actions a,.fr-matrix button.fr-small{border:1px solid var(--line);background:var(--surface);color:var(--blue);border-radius:9px;min-height:38px;padding:7px 11px;line-height:1.3;font-size:.84rem;font-weight:650;text-decoration:none;max-width:100%;width:auto;box-shadow:none}
+#app .fr-matrix button.fr-main{background:var(--primary);border:1px solid var(--primary);color:var(--primary-ink);font-size:.9rem;min-height:40px}
+.fr-matrix .fr-actions button:hover,.fr-matrix .fr-actions a:hover,.fr-matrix button.fr-small:hover{background:var(--hover);color:var(--blue)}
+#app .fr-matrix button.fr-main:hover{background:var(--primary-hover);color:var(--primary-ink)}
+.fr-matrix .fr-table{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:var(--paper);min-width:0}
+.fr-matrix .fr-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.95fr) minmax(0,1.44fr) minmax(0,1.3fr);min-width:0}
+.fr-matrix .fr-tablehead{background:var(--surface-soft);color:var(--blue);font-size:.82rem;font-weight:700}
+.fr-matrix .fr-cell{min-width:0;padding:12px 12px;overflow-wrap:anywhere;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.fr-matrix .fr-tablehead .fr-cell{padding:10px 12px}
+.fr-matrix .fr-rowmatrix{border-top:1px solid var(--line);align-items:start}
+.fr-matrix .fr-grid:not(.fr-tablehead)>.fr-cell+.fr-cell{border-left:1px solid var(--line);height:100%}
+.fr-matrix .fr-grid >.fr-cell> :last-child{margin-bottom:0}
+.fr-matrix .fr-celltitle{display:none;color:var(--blue);font-size:.79rem;font-weight:700;margin:0}
+.fr-matrix .fr-name{display:block;font-size:1rem;font-weight:700;color:var(--ink);margin:0;line-height:1.35}
+.fr-matrix .fr-namebutton{padding:0;border:0;background:transparent;color:var(--ink);font-size:1rem;font-weight:700;line-height:1.35;min-height:0;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;align-self:flex-start}
+.fr-matrix .fr-namebutton:hover{color:var(--blue);background:transparent;text-decoration-color:currentColor}
+.fr-matrix .fr-personmeta,.fr-matrix .fr-placeholder,.fr-matrix .fr-muted,.fr-matrix .fr-msg{margin:0;color:var(--muted);font-size:.77rem;line-height:1.45}
+.fr-matrix .fr-stage{display:inline-block;align-self:flex-start;border-radius:7px;padding:3px 7px;border:1px solid var(--line);background:var(--badge-bg);color:var(--badge-ink);font-size:.72rem;font-weight:650;line-height:1.25}
+.fr-matrix .fr-stage.working,.fr-matrix .fr-stage.ready,.fr-matrix .fr-stage.results{background:var(--pale);color:var(--blue)}
+.fr-matrix .fr-stage.needs_info,.fr-matrix .fr-stage.questions{background:var(--warning-bg);border-color:var(--warning-border);color:var(--warning-ink)}
+.fr-matrix .fr-stage.draft,.fr-matrix .fr-stage.private,.fr-matrix .fr-stage.past,.fr-matrix .fr-stage.no_match,.fr-matrix .fr-stage.unknown{color:var(--muted);background:var(--surface-soft)}
+.fr-matrix .fr-filelist{display:grid;gap:7px;list-style:none;padding:0;margin:0;min-width:0}
+.fr-matrix .fr-file{display:flex;align-items:flex-start;gap:6px;min-width:0;line-height:1.35}
+.fr-matrix .fr-fileicon{white-space:nowrap;overflow-wrap:normal;word-break:normal;display:block;width:32px;flex:0 0 32px;text-align:center;color:var(--blue);font-size:.69rem;font-weight:700;border:1px solid var(--line);border-radius:5px;background:var(--surface-soft);padding:3px 1px}
+.fr-matrix .fr-filename{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.fr-matrix .fr-filename a{color:var(--blue);font-size:.82rem;font-weight:600;line-height:1.3;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:2px}
+.fr-matrix .fr-filename small{font-size:.72rem;line-height:1.3;color:var(--muted)}
+.fr-matrix .fr-result{border:0;padding:0;margin:0;display:grid;gap:6px;min-width:0;background:none;font-size:.86rem;line-height:1.45}
+.fr-matrix .fr-result+.fr-result{border:0;border-top:1px solid var(--line);padding:9px 0 0;margin:0}
+.fr-matrix .fr-result h3{font-size:.91rem;font-weight:650;margin:0;line-height:1.35}
+.fr-matrix .fr-result p{margin:0;white-space:pre-wrap;font-size:.85rem;line-height:1.45}
+.fr-matrix .fr-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;margin:0}
+.fr-matrix .fr-badge{font-size:.67rem;font-weight:650;line-height:1.3;padding:3px 5px;color:var(--warning-ink);background:var(--warning-bg);border-radius:5px}
+.fr-matrix .fr-badge.fr-verified,.fr-matrix .fr-badge.fr-done,.fr-matrix .fr-badge.fr-review{background:var(--pale);color:var(--blue)}
+.fr-matrix .fr-badge.fr-question{color:var(--blue);background:var(--surface-soft)}
+.fr-matrix .fr-result .fr-source,.fr-matrix .fr-source{margin:0;color:var(--muted);font-size:.77rem;white-space:normal}
+.fr-matrix .fr-source a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+.fr-matrix .fr-proposal{border-left:2px solid var(--accent);padding:2px 0 2px 7px;display:grid;gap:6px;min-width:0;margin:2px 0}
+.fr-matrix .fr-proposalhead{display:flex;gap:5px;align-items:baseline;flex-wrap:wrap;color:var(--blue);font-size:.79rem}
+.fr-matrix .fr-proposal .fr-proposed{font-size:.82rem}
+.fr-matrix .fr-filepreview{display:grid;gap:6px;min-width:0}
+.fr-matrix .fr-filepreview img{display:block;width:auto;max-width:100%;max-height:118px;object-fit:contain;border:1px solid var(--line);border-radius:7px}
+.fr-matrix .fr-proposal .fr-actions button,.fr-matrix .fr-filepreview .fr-actions a,.fr-matrix button.fr-small{font-size:.77rem;min-height:36px;padding:6px 8px}
+.fr-matrix .fr-hint{border-left:2px solid var(--border-strong);padding:3px 0 3px 7px;display:grid;gap:4px;margin-top:3px}
+.fr-matrix .fr-hint label{font-size:.69rem;color:var(--muted);font-weight:600}
+.fr-matrix .fr-hint p{margin:0;font-size:.82rem;line-height:1.4;color:var(--ink)}
+.fr-matrix .fr-hint button{align-self:start}
+.fr-matrix .fr-loaderror{margin:0;padding:8px 10px;font-size:.85rem;color:var(--danger);background:var(--surface-soft);border:1px solid var(--line);border-radius:8px}
+.fr-matrix .fr-loaderror[hidden]{display:none!important}
+.fr-matrix .fr-moretext{min-width:0;margin:0;border:0;padding:0;background:transparent;font-size:.82rem}
+.fr-matrix .fr-moretext summary{color:var(--blue);padding:0;font-size:.78rem;font-weight:600}
+.fr-matrix .fr-moretext[open] summary{margin:0 0 3px}
+.fr-matrix .fr-msg.error{color:var(--danger)}
+@media(max-width:850px){
+ .fr-matrix .fr-grid.fr-tablehead{display:none}
+ .fr-matrix .fr-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0}
+ .fr-matrix .fr-rowmatrix> .fr-cell:first-child{grid-column:1 / -1;background:var(--surface-soft)}
+ .fr-matrix .fr-rowmatrix>.fr-cell:last-child{grid-column:1 / -1}
+ .fr-matrix .fr-grid:not(.fr-tablehead)>.fr-cell+.fr-cell{border-left:0;border-top:1px solid var(--line)}
+ .fr-matrix .fr-grid:not(.fr-tablehead)>.fr-cell:nth-child(3){border-left:1px solid var(--line)}
+ .fr-matrix .fr-celltitle{display:block}
+ .fr-matrix .fr-cell{padding:10px 12px}
+ .fr-matrix .fr-result h3{font-size:.97rem}
+}
+@media(max-width:520px){
+ #app[data-page]:not([data-page="tree"]):not([data-page="welcome"]):not([data-page="hub"]):has(>.fr-matrix){padding:15px 12px}
+ .fr-matrix .fr-grid{grid-template-columns:minmax(0,1fr)}
+ .fr-matrix .fr-grid:not(.fr-tablehead)>.fr-cell+.fr-cell{border-left:0}
+ .fr-matrix .fr-cell{padding:9px 11px;gap:6px}
+ .fr-matrix .fr-header{gap:9px}.fr-matrix .fr-header .fr-actions{width:100%}
+ .fr-matrix .fr-namebutton{padding:2px 0;min-height:35px}
+ .fr-matrix .fr-actions button,.fr-matrix .fr-actions a,.fr-matrix button.fr-small,.fr-matrix .fr-proposal .fr-actions button{min-height:44px;font-size:.87rem}
+ .fr-matrix .fr-filelist{gap:5px}.fr-matrix .fr-filename a{display:block;padding:5px 0}
+ .fr-matrix .fr-personmeta,.fr-matrix .fr-placeholder{font-size:.81rem}
+}
+
 @media(max-width:600px){
- .fr-board .fr-top .fr-headcopy{flex:1 0 100%}
- #app .fr-board .fr-top .fr-actions{width:100%;gap:10px}
- #app .fr-board .fr-top .fr-actions button{padding:7px 12px;min-height:40px}
  .mast.mast-v2 #sections{grid-template-columns:1fr 1fr 1.58fr}
  .mast.mast-v2 #sections button{font-size:clamp(.76rem,3.45vw,.87rem)}
 }
-.fr-board .fr-titletext{font-size:.95rem;margin:0;color:var(--muted)}
-.fr-board .fr-headcopy{display:grid;gap:4px;flex:1;min-width:0}
-#app .fr-board .fr-headcopy h1{margin:0}
-.fr-board .fr-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.fr-board .fr-kpi{display:grid;min-width:0;gap:2px;padding:10px 11px;background:var(--surface-soft);border:1px solid var(--line);border-radius:13px}
-.fr-board .fr-kpi b{font-size:1.32rem;font-weight:700;color:var(--blue)}
-.fr-board .fr-kpi span{color:var(--muted);font-size:.78rem}
-.fr-board .fr-kpi button{padding:0;border:0;min-height:0;color:inherit;background:transparent;text-align:left}
-.fr-board .fr-sectionhead{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0}
-#app .fr-board .fr-sectionhead h2,.fr-board .fr-sectionhead h2{font-size:1.22rem;margin:0}
-.fr-board .fr-stack{display:grid;gap:10px;min-width:0}
-.fr-board .fr-empty{border:1px solid var(--line);background:var(--surface-soft);border-radius:13px;padding:14px;color:var(--muted);margin:0}
-.fr-board .fr-personrow{border:1px solid var(--line);background:var(--surface);border-radius:16px;padding:0;min-width:0;overflow:hidden;margin:0}
-.fr-board .fr-personrow>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;align-items:start;cursor:pointer;margin:0;padding:14px}
-.fr-board .fr-personrow>summary::-webkit-details-marker{display:none}
-.fr-board .fr-personrow[open]>summary{border-bottom:1px solid var(--line);background:var(--surface-soft)}
-.fr-board .fr-personrow>summary:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
-.fr-board .fr-persontitle{min-width:0;display:grid;gap:5px}
-.fr-board .fr-persontitle strong{font-weight:650;color:var(--ink);font-size:1.03rem}
-.fr-board .fr-persontitle small,.fr-board .fr-muted{color:var(--muted);font-size:.83rem;font-weight:400;line-height:1.38}
-.fr-board .fr-statuscol{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:flex-end;max-width:100%}
-.fr-board .fr-stage{background:var(--badge-bg);color:var(--badge-ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:.76rem;font-weight:650;line-height:1.25;white-space:normal}
-.fr-board .fr-stage.working,.fr-board .fr-stage.ready,.fr-board .fr-stage.results{background:var(--pale);color:var(--blue)}
-.fr-board .fr-stage.needs_info,.fr-board .fr-stage.questions{background:var(--warning-bg);border-color:var(--warning-border);color:var(--warning-ink)}
-.fr-board .fr-stage.no_match{background:var(--surface-soft);color:var(--muted)}
-.fr-board .fr-chevron{width:9px;height:9px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:3px;transition:transform .15s;flex-shrink:0}
-.fr-board .fr-personrow[open] .fr-chevron{transform:rotate(225deg)}
-.fr-board .fr-personbody{display:grid;gap:13px;padding:13px;min-width:0}
-.fr-board .fr-personbody .fr-subhead{margin:5px 0 0;font-size:.94rem;font-weight:650;color:var(--blue)}
-.fr-board .fr-result{display:grid;gap:7px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
-.fr-board .fr-result+.fr-result{margin:0;padding:10px 12px;border:1px solid var(--line)}
-.fr-board .fr-result h3{margin:0;font-size:1rem;line-height:1.34}
-.fr-board .fr-result .fr-line{margin:0;gap:7px}
-.fr-board .fr-result p{margin:0}
-.fr-board .fr-result .fr-text{font-size:.94rem;line-height:1.5;white-space:pre-wrap}
-.fr-board .fr-source{font-size:.82rem;color:var(--muted);white-space:normal}
-.fr-board .fr-badge{font-size:.74rem;font-weight:650;border:0;padding:3px 7px;border-radius:7px;background:var(--warning-bg);color:var(--warning-ink)}
-.fr-board .fr-badge.fr-verified,.fr-board .fr-badge.fr-review,.fr-board .fr-badge.fr-done{background:var(--pale);color:var(--blue)}
-.fr-board .fr-badge.fr-question{background:var(--surface-soft);color:var(--badge-ink)}
-.fr-board .fr-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
-.fr-board .fr-actions button,.fr-board .fr-actions a,.fr-board button.fr-quiet{background:var(--surface);border:1px solid var(--line);color:var(--blue);font-size:.84rem;line-height:1.25;font-weight:650;display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;min-height:42px;text-decoration:none;border-radius:10px;width:auto;text-align:center}
-.fr-board .fr-actions .fr-main{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
-.fr-board .fr-proposal{display:grid;gap:8px;border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--surface-soft);padding:10px;border-radius:10px;min-width:0}
-.fr-board .fr-proposal .fr-proposed{font-size:.91rem;margin:0;white-space:pre-wrap;color:var(--ink)}
-.fr-board .fr-proposal .fr-proposalhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--blue);font-size:.88rem;line-height:1.35}
-.fr-board .fr-filepreview{display:grid;gap:6px;min-width:0}
-.fr-board .fr-filepreview img{display:block;max-width:260px;width:auto;max-height:180px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
-.fr-board .fr-msg{font-size:.85rem;color:var(--muted);margin:0}
-.fr-board .fr-msg.error{color:var(--danger)}
-.fr-board .fr-past,.fr-board .fr-familyfacts{margin:0;border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0;background:var(--surface-soft)}
-.fr-board .fr-past summary,.fr-board .fr-familyfacts summary{color:var(--blue);font-size:.93rem}
-.fr-board .fr-past[open],.fr-board .fr-familyfacts[open]{display:grid;gap:8px}
-.fr-board .fr-familyfacts .fr-memories{background:var(--surface);color:var(--ink);padding:12px;box-shadow:none;border-color:var(--line)}
-.fr-board .fr-familyfacts .fr-meta,.fr-board .fr-familyfacts .fr-note,.fr-board .fr-familyfacts .fr-person,.fr-board .fr-familyfacts .fr-quote{color:var(--ink)}
-.fr-board .fr-familyfacts .fr-row{gap:8px;margin-top:8px}
-.fr-board .fr-familyfacts .fr-arrow{background:var(--surface);color:var(--blue)}
-.fr-board .fr-loaderror{color:var(--danger);background:var(--surface-soft);padding:9px 12px;border-radius:10px;margin:0;font-size:.87rem}
-.fr-board .fr-loaderror[hidden]{display:none!important}
-@media(max-width:480px){
- .fr-board{gap:12px}.fr-board .fr-overview{gap:5px}.fr-board .fr-kpi{padding:8px 7px}.fr-board .fr-kpi span{font-size:.71rem}
- .fr-board .fr-personrow>summary{padding:11px;grid-template-columns:minmax(0,1fr)}.fr-board .fr-statuscol{justify-content:flex-start}
- .fr-board .fr-personbody{padding:9px}.fr-board .fr-result{padding:9px}.fr-board .fr-result+.fr-result{padding:9px}
- .fr-board .fr-actions>button,.fr-board .fr-actions>a{min-height:44px;padding:8px 10px;flex:0 1 auto}
- .fr-board .fr-persontitle small,.fr-board .fr-muted{font-size:.81rem}
+
+.fr-matrix .fr-header .fr-refresh,.fr-matrix .fr-header .fr-refresh:hover{min-height:36px;border:0;background:transparent;padding:6px 4px;color:var(--blue);text-decoration:underline;text-underline-offset:3px;font-size:.81rem;white-space:nowrap}
+@media(max-width:520px){
+ .fr-matrix .fr-header .fr-actions{flex-wrap:nowrap;justify-content:space-between;gap:7px}
+ .fr-matrix .fr-header .fr-refresh,.fr-matrix .fr-header .fr-refresh:hover{min-height:40px;padding-inline:1px;font-size:.79rem}
+ #app .fr-matrix .fr-header .fr-main{white-space:nowrap;padding:8px 10px;font-size:.85rem}
+ .fr-matrix .fr-rowmatrix:is([data-private=true],[data-kind=common])>.fr-cell:nth-child(2){display:none}
+ .fr-matrix .fr-rowmatrix[data-empty-findings=true]>.fr-cell:nth-child(3),
+ .fr-matrix .fr-rowmatrix[data-empty-questions=true]>.fr-cell:last-child{display:none}
+ .fr-matrix .fr-rowmatrix[data-asked=true]>.fr-cell:last-child{grid-row:2}
+ .fr-matrix .fr-rowmatrix>.fr-cell:first-child{flex-direction:row;align-items:center;flex-wrap:wrap;justify-content:space-between}
 }
 /* Family navigation: text tabs, a quiet member selector, and a single divider. */
 .mast.mast-v2{
@@ -965,200 +998,215 @@ function validProposal(s){
  return false
 }
 function filePreview(f){
- const box=node('div','fr-filepreview'),path='./api/files/'+f.id;
- box.append(node('span','fr-muted',f.name+' · '+Math.max(1,Math.ceil(f.size/1024))+' КБ'));
- if(f.type.startsWith('image/')){
-   const img=node('img');img.src=path;img.alt='Предложенный архивный файл';img.loading='lazy';img.referrerPolicy='no-referrer';
-   img.addEventListener('error',()=>img.replaceWith(node('span','fr-muted','Предпросмотр не загрузился. Можно попробовать открыть файл.')));box.append(img);
- }
- const row=node('div','fr-actions'),a=node('a','',f.type==='application/pdf'?'Скачать PDF для просмотра':'Открыть полный файл');
- a.href=path;a.referrerPolicy='no-referrer';a.rel='noopener noreferrer';
- if(f.type==='application/pdf')a.download=f.name;else a.target='_blank';row.append(a);box.append(row);
- return box
+ const li=node('div','fr-file'),pdf=f.type==='application/pdf';
+ li.append(node('span','fr-fileicon',pdf?'PDF':'▧'));
+ const caption=node('span','fr-filename'),a=node('a','',f.name);
+ a.href='./api/files/'+f.id;a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+ if(pdf)a.download=f.name;else a.target='_blank';
+ caption.append(a,node('small','',(pdf?'PDF':'Фото')+' · '+Math.max(1,Math.ceil(f.size/1024))+' КБ'));li.append(caption);return li
 }
 function render(options={}){
- const {root,data={},add,edit,tree,story,detail,materials,relationLabel,exportPage,archiveValue}=options;
+ const {root,data={},add,edit,story,exportPage,archiveValue}=options;
  if(!root||typeof root.replaceChildren!=='function')return Promise.resolve();
- // Local draft only for validating actions/card availability and the separate family-memory hints.
  const draft=items(data.people).filter(p=>validPid(p.id)),draftMap=new Map(draft.map(p=>[p.id,p]));
  const onProposal=options.onProposal||options.reviewSuggestion;
- const open=options.openCard||detail||(edit?pid=>edit(pid,0):null);
- const has=pid=>{if(!validPid(pid))return false;try{return options.hasPerson?!!options.hasPerson(pid):draftMap.has(pid)}catch{return false}};
- const deceased=pid=>has(pid)&&draftMap.get(pid)?.life_status==='deceased';
+ const open=options.openCard||options.detail||(edit?pid=>edit(pid,0):null);
+ const has=pid=>{if(!validPid(pid)&&!anchors.has(pid))return false;try{return options.hasPerson?!!options.hasPerson(pid):draftMap.has(pid)||anchors.has(pid)}catch{return false}};
+ const deceased=pid=>validPid(pid)&&has(pid)&&draftMap.get(pid)?.life_status==='deceased';
  const accepted=e=>{try{return !!options.isAccepted?.(e)}catch{return false}};
- let submitted=new Map(),loaded=false;
- const board=node('div','fr fr-board');
- const head=node('div','fr-top'),headcopy=node('div','fr-headcopy'),heading=node('h1','','Исследование');heading.tabIndex=-1;
- headcopy.append(heading,node('p','fr-titletext','Статусы переданных карточек, находки и предложения генеалога.'));
- const actions=node('div','fr-actions');const refresh=button('Обновить',()=>load(true),'fr-quiet');actions.append(refresh);
- if(tree)actions.append(button('К древу',tree,'fr-quiet'));
- head.append(headcopy,actions);board.append(head);
+ const nameFor=p=>short(archiveValue?.(p.id,'fullName')||p.names_as_recalled,120)||'Родственник №'+(draft.indexOf(p)+1);
+ const profileRows=[
+ {personId:'p-author',label:short(options.profiles?.author?.name,120)||'Автор древа',kind:'profile'},
+ {personId:'mother-of-author',label:short(options.profiles?.mother?.name,120)||'Мама',kind:'profile'}
+ ];
+ const linked=new Set(draft.flatMap(p=>items(p.relationships).map(r=>r.relative_to)));
+ let submitted=new Map(),loaded=false,networkUnknown=false;
+ const board=node('div','fr fr-board fr-matrix'),head=node('div','fr-header'),title=node('h1','','Исследование');title.tabIndex=-1;
+ const topActions=node('div','fr-actions'),refresh=button('Обновить',()=>load(true),'fr-refresh');
+ topActions.append(refresh);
+ if(typeof exportPage==='function')topActions.append(button('Передать генеалогу',()=>exportPage(),'fr-main'));
+ head.append(title,topActions);board.append(head);
  const loaderror=node('p','fr-loaderror');loaderror.setAttribute('role','alert');loaderror.hidden=true;board.append(loaderror);
- const overview=node('div','fr-overview');overview.setAttribute('aria-label','Состояние исследования');
- const header=node('div','fr-sectionhead');header.append(node('h2','','Переданные люди'));const stamp=node('small','fr-muted','');header.append(stamp);
- const current=node('div','fr-stack'),past=node('div','fr-stack');
- current.setAttribute('aria-label','Люди из последней отправленной версии');
- board.append(overview,header,current,past);
- // The displayed research people always come from the server's submitted people, never the current draft.
- function label(pid){return submitted.get(pid)?.label||'Ранее переданная карточка'}
- function actionFor(entry){
-   const pid=entry.personId;
-   if(!has(pid))return 'Карточки нет в текущем древе. Результаты исследования сохранены.';
-   if(!deceased(pid))return 'Карточка больше не отмечена как умерший родственник. Предложение можно изучить, но не применить.';
-   if(entry.suggestion?.field==='relationship'&&!has(entry.suggestion.relativeTo)&&!anchors.has(entry.suggestion.relativeTo))return'Второй карточки нет в текущем древе. Связь нельзя применить.';
+ const table=node('div','fr-table');table.setAttribute('role','table');table.setAttribute('aria-label','Исследование по людям');const headings=node('div','fr-grid fr-tablehead');headings.setAttribute('role','row');
+ const cols=['Человек / статус','Передали','Нашли','Вопросы'];
+ for(const text of cols){const c=node('div','fr-cell',text);c.setAttribute('role','columnheader');headings.append(c)}
+ table.append(headings);board.append(table);
+ const stamp=node('small','fr-muted');stamp.setAttribute('aria-live','polite');board.append(stamp);
+ const foot=node('div','fr-actions');
+ if(story)foot.append(button('Дополнить семейный рассказ',story,'fr-small'));
+ if(add)foot.append(button('Добавить человека',add,'fr-small'));
+ board.append(foot);root.replaceChildren(board);
+ function researchRows(rows){return rows.filter(x=>own(statuses,x.status)&&(txt(x.title)||txt(x.text)))}
+ function researchStatus(rows){
+   const staged=rows.find(x=>own(stages,x.stage));
+   if(staged)return [staged.stage,stages[staged.stage]];
+   const found=researchRows(rows);
+   if(found.some(x=>x.status==='question'))return ['questions','Есть уточнения'];
+   if(found.length)return ['results','Есть результаты'];
+   return ['queued','Передано']
+ }
+ function label(pid){
+   const p=submitted.get(pid);if(p)return p.label;
+   return profileRows.find(x=>x.personId===pid)?.label||'родственнику'
+ }
+ function actionFor(e){
+   const pid=e.personId;
+   if(anchors.has(pid))return 'Предложение к личному профилю не применяется автоматически.';
+   if(!has(pid))return 'Карточки нет в текущем древе. Запись исследования сохранена.';
+   if(!deceased(pid))return 'Карточка не отмечена как умерший родственник. Предложение доступно только для просмотра.';
+   if(e.suggestion?.field==='relationship'&&!has(e.suggestion.relativeTo))return 'Второй карточки нет в древе. Связь нельзя применить.';
    return ''
  }
  function proposal(e){
-   const s=e.suggestion,box=node('div','fr-proposal');
-   if(!validProposal(s))return null;
-   let done=accepted(e);
-   const row=node('div','fr-proposalhead');row.append(node('strong','','Предложение генеалога'),node('span','fr-badge '+(done?'fr-done':'fr-review'),done?'Принято':'На проверку'));box.append(row);
-   if(own(fields,s.field)){
-     box.append(node('div','fr-proposed',fields[s.field]+': '+txt(s.value)));
-   }else if(s.field==='photo'||s.field==='document'){
-     box.append(node('p','fr-proposed',s.field==='photo'?'Предлагает портрет для карточки.':'Предлагает добавить в документы.'),filePreview(s.file));
-   }else if(s.field==='relationship'){
-     const target=anchors.has(s.relativeTo)?'участнику семьи':submitted.has(s.relativeTo)?label(s.relativeTo):'выбранному родственнику';
-     box.append(node('p','fr-proposed','Добавить связь: этот человек — '+relations[s.relation]+' по отношению к '+target+'.'));
-   }else if(s.field==='relative'){
-     box.append(node('p','fr-proposed','Новая карточка: '+txt(s.name)+' — '+relations[s.relation]+' этого человека.'));
-   }
+   const s=e.suggestion;if(!validProposal(s))return null;
+   const done=accepted(e),box=node('div','fr-proposal'),header=node('div','fr-proposalhead');
+   header.append(node('strong','','Предложение'),node('span','fr-badge '+(done?'fr-done':'fr-review'),done?'Принято':'На проверку'));box.append(header);
+   if(own(fields,s.field))box.append(node('p','fr-proposed',fields[s.field]+': '+txt(s.value)));
+   else if(s.field==='photo'||s.field==='document'){box.append(filePreview(s.file))}
+   else if(s.field==='relationship')box.append(node('p','fr-proposed','Связь: этот человек — '+relations[s.relation]+' по отношению к '+label(s.relativeTo)+'.'));
+   else if(s.field==='relative')box.append(node('p','fr-proposed',txt(s.name)+' — '+relations[s.relation]+' этого человека.'));
    const problem=actionFor(e);
-   const msg=node('p','fr-msg',done?'Это дополнение уже есть в карточке или на древе.':problem||'Сначала проверьте предложение и источник, затем подтвердите изменение карточки.');
-   box.append(msg);
+   if(!done&&problem)box.append(node('small','fr-msg',problem));
    if(!done&&!problem&&typeof onProposal==='function'){
-     const action=node('div','fr-actions');
-     const b=button('Посмотреть и применить',async()=>{
-       // A click opens the card-editor review. It does NOT mean accepted.
-       if(b.disabled)return;
-       if(accepted(e)){b.disabled=true;msg.textContent='Это дополнение уже есть в карточке.';return}
-       const nowProblem=actionFor(e);if(nowProblem){msg.textContent=nowProblem;return}
+     const row=node('div','fr-actions'),b=button('Проверить',async()=>{
+       if(b.disabled)return;if(accepted(e)){b.disabled=true;return}
+       if(actionFor(e)){b.disabled=true;box.append(node('small','fr-msg',actionFor(e)));return}
        b.disabled=true;
-       try{const opened=await onProposal(e);if(opened!==true&&board.isConnected){msg.className='fr-msg error';msg.textContent='Не получилось открыть проверку. Обновите данные карточки и попробуйте снова.'}}
-       catch{if(board.isConnected){msg.className='fr-msg error';msg.textContent='Не получилось открыть предложение. Попробуйте ещё раз.'}}
-       finally{if(board.isConnected)b.disabled=false}
-     },'fr-main');
-     action.append(b);box.append(action)
+       try{if(await onProposal(e)!==true&&root.contains(board))box.append(node('small','fr-msg error','Не удалось открыть проверку предложения. Обновите данные.'))}
+       catch{if(root.contains(board))box.append(node('small','fr-msg error','Не удалось открыть проверку. Попробуйте ещё раз.'))}
+       finally{if(root.contains(board))b.disabled=false}
+     },'fr-small');row.append(b);box.append(row)
    }
    return box
  }
- function itemCard(e,old=false){
-   const card=node('article','fr-result');
-   const row=node('div','fr-line'),verified=e.status==='confirmed'&&!!(txt(e.source)||linkURL(e.url)),badgetext=e.status==='question'?statuses.question:verified?statuses.confirmed:statuses.hypothesis;
-   row.append(node('span','fr-badge '+(verified?'fr-verified':e.status==='question'?'fr-question':''),badgetext));
-   if(date(e.date))row.append(node('span','fr-date',date(e.date)));
-   if(old&&validPid(e.personId))row.append(node('span','fr-muted','Из прошлой передачи'));
+ function hint(p){
+   if(!p||!edit)return null;let q='',step=0;
+   if(!txt(archiveValue?.(p.id,'fullName')||p.names_as_recalled)){q='Как называли этого человека?';step=2}
+   else if(!items(p.relationships).some(r=>txt(r.wording)||(r.code&&r.code!=='unknown'&&r.code!=='other'))&&!linked.has(p.id)){q='Кем он приходится семье?';step=0}
+   else if(p.life_status==='deceased'&&!txt(archiveValue?.(p.id,'birthPlace')||p.birth?.place_as_recalled)){q='Известно ли место рождения?';step=3}
+   else if(p.life_status==='deceased'&&!txt(archiveValue?.(p.id,'birthDate')||p.birth?.date_text)){q='Помните хотя бы примерный год рождения?';step=3}
+   else if(!txt(p.story)){q=p.life_status==='deceased'?'Какой эпизод из жизни удалось запомнить?':'Что рассказывали о старших в семье?';step=p.life_status==='deceased'?4:3}
+   else if((!p.source||p.source==='unknown')&&!txt(p.source_note)){q='Что знаете лично, а что со слов родных?';step=5}
+   if(!q)return null;
+   const box=node('div','fr-hint');box.append(node('label','','Подсказка к анкете'),node('p','',q),button('Дополнить',()=>edit(p.id,step),'fr-small'));return box
+ }
+ function itemCard(e,question){
+   const card=node('article','fr-result'),row=node('div','fr-line'),verified=e.status==='confirmed'&&!!(txt(e.source)||linkURL(e.url));
+   if(question)row.append(node('span','fr-badge fr-question','Вопрос генеалога'));
+   else row.append(node('span','fr-badge '+(verified?'fr-verified':''),verified?'Подтверждено источником':'Предположение'));
+   if(date(e.date))row.append(node('small','fr-muted',date(e.date)));
    card.append(row);
    if(txt(e.title))card.append(node('h3','',txt(e.title)));
-   if(txt(e.text)&&txt(e.text)!==txt(e.title))card.append(node('p','fr-text',txt(e.text)));
+   if(txt(e.text)&&txt(e.text)!==txt(e.title)){
+     if(question||txt(e.text).length<=360)card.append(node('p','fr-text',txt(e.text)));
+     else{
+       const full=node('details','fr-moretext'),summary=node('summary','','Полный текст находки');
+       full.append(summary,node('p','fr-text',txt(e.text)));card.append(node('p','fr-text',short(e.text,240)),full)
+     }
+   }
    source(card,e);
-   const p=proposal(e);if(p)card.append(p);
-   if(old&&has(e.personId)&&open){const a=node('div','fr-actions');a.append(button('Открыть карточку',()=>{if(has(e.personId))open(e.personId)}));card.append(a)}
+   const proposed=proposal(e);if(proposed)card.append(proposed);
+   if(question&&typeof edit==='function'&&has(e.personId)&&validPid(e.personId)){
+     const a=node('div','fr-actions');a.append(button('Дополнить',()=>{if(open)open(e.personId);else edit(e.personId,deceased(e.personId)?4:3)},'fr-small'));card.append(a)
+   }else if(question&&typeof story==='function'&&(!validPid(e.personId)||!has(e.personId))){
+     const a=node('div','fr-actions');a.append(button('Добавить ответ в рассказ',story,'fr-small'));card.append(a)
+   }
    return card
  }
- function realRows(rows){return rows.filter(x=>own(statuses,x.status)&&(txt(x.title)||txt(x.text)))}
- function status(rows){
-   const staged=rows.find(x=>own(stages,x.stage));
-   if(staged)return [staged.stage,stages[staged.stage]];
-   const real=realRows(rows);
-   if(real.some(x=>x.status==='question'))return ['questions','Есть уточнения'];
-   if(real.length)return ['results','Есть результаты'];
-   return ['queued','Передано']
+ function sentFile(f,title){
+   const li=node('li','fr-file'),type=f.type==='application/pdf'?'PDF':'Фото';
+   li.append(node('span','fr-fileicon',f.type==='application/pdf'?'PDF':'▧'));
+   const label=node('span','fr-filename'),a=node('a','',f.name);
+   a.href='./api/files/'+f.id;a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+   if(f.type==='application/pdf')a.download=f.name;else a.target='_blank';
+   label.append(a,node('small','',type+' · '+Math.max(1,Math.ceil(f.size/1024))+' КБ'));li.append(label);return li
  }
- function personRow(p,rows){
-   const d=node('details','fr-personrow'),sum=node('summary'),left=node('span','fr-persontitle'),right=node('span','fr-statuscol');
-   left.append(node('strong','',p.label));
-   const [cls,stage]=status(rows),rr=realRows(rows),findings=rr.filter(x=>x.status!=='question'),questions=rr.filter(x=>x.status==='question');
-   const proposals=rr.filter(e=>validProposal(e.suggestion)&&!accepted(e)),meta=[p.revision>0?'Передача №'+p.revision:'Передано',date(p.savedAt),findings.length?'Находки: '+findings.length:'',questions.length?'Вопросы: '+questions.length:'',proposals.length?'Предложения: '+proposals.length:''].filter(Boolean).join(' · ');
-   left.append(node('small','',meta));
-   right.append(node('span','fr-stage '+cls,stage),node('span','fr-chevron'));sum.append(left,right);d.append(sum);
-   const body=node('div','fr-personbody');
-   // Only materialized server results count; avoid a fictional search progress.
-   if(!rr.length)body.append(node('p','fr-empty',cls==='no_match'?'По итогам проверки совпадений не найдено.':cls==='working'?'Генеалог отметил, что исследование в работе. Находок пока нет.':'Находок или предложений пока нет.'));
-   if(findings.length){body.append(node('h3','fr-subhead','Находки и источники'));for(const f of findings)body.append(itemCard(f))}
-   if(questions.length){body.append(node('h3','fr-subhead','Что уточнить'));for(const q of questions)body.append(itemCard(q))}
-   if(has(p.personId)&&open){const a=node('div','fr-actions');a.append(button('Открыть карточку',()=>{if(has(p.personId))open(p.personId)}));body.append(a)}
-   else if(!has(p.personId))body.append(node('p','fr-muted','Карточка удалена или отсутствует в текущем древе; статус относится к переданной версии.'));
-   d.append(body);return d
- }
- function kpi(value,text){const box=node('div','fr-kpi');box.append(node('b','',String(value)),node('span','',text));return box}
- function show(raw){
-   if(!Array.isArray(raw?.items))throw Error('invalid');
-   const people=items(raw.people).filter(p=>validPid(p.personId)&&!!txt(p.label));
-   submitted=new Map();for(const p of people)if(!submitted.has(p.personId))submitted.set(p.personId,{personId:p.personId,label:short(p.label,160),revision:Number.isSafeInteger(p.revision)&&p.revision>0?p.revision:0,savedAt:txt(p.savedAt)});
-   const all=items(raw.items).filter(x=>!anchors.has(x.personId)&&(own(stages,x.stage)||own(statuses,x.status)&&(txt(x.title)||txt(x.text)))).sort((a,b)=>txt(b.date).localeCompare(txt(a.date)));
-   const grouped=new Map(),unlinked=[];
-   for(const entry of all)if(submitted.has(entry.personId)){if(!grouped.has(entry.personId))grouped.set(entry.personId,[]);grouped.get(entry.personId).push(entry)}else unlinked.push(entry);
-   const newProps=all.filter(x=>validProposal(x.suggestion)&&!accepted(x)&&!actionFor(x)).length;
-   overview.replaceChildren(kpi(submitted.size,'Передано карточек'),kpi(realRows(all).filter(x=>x.status==='question').length,'Вопросы'),kpi(newProps,'На проверку'));
-   stamp.textContent=date(raw.savedAt)?'Обновлено: '+date(raw.savedAt):'';
-   current.replaceChildren();past.replaceChildren();
-   if(!submitted.size){
-     const copy=node('div','fr-empty'),sent=options.submitted||options.lastSubmitted;
-     copy.append(node('p','',sent?.revision?'Нет отдельных карточек умерших родственников в последней переданной версии. Общие результаты ниже.':'Здесь появятся умершие родственники из последней версии, переданной генеалогу.'));
-     if(exportPage&&!sent?.revision){const a=node('div','fr-actions');a.append(button('К передаче генеалогу',exportPage,'fr-main'));copy.append(a)}current.append(copy)
-   }else for(const p of submitted.values())current.append(personRow(p,grouped.get(p.personId)||[]));
-   const previous=realRows(unlinked);
-   if(previous.length){
-     const h=node('div','fr-sectionhead');h.append(node('h2','','Общие и прошлые находки'));past.append(h);
-     const x=node('details','fr-past');x.append(node('summary','',previous.length+' записей · открыть'));if(!submitted.size)x.open=true;
-     const list=node('div','fr-stack');
-     for(const e of previous)list.append(itemCard(e,true));
-     x.append(list);past.append(x)
+ function cell(column){const el=node('div','fr-cell');el.setAttribute('role','cell');if(column!=='Человек / статус'){const t=node('span','fr-celltitle',column);t.setAttribute('aria-hidden','true');el.append(t)}return el}
+ function row(p,rows){
+   const grid=node('div','fr-grid fr-rowmatrix');grid.setAttribute('role','row');grid.dataset.kind=p.kind;grid.dataset.private=String(p.kind==='profile'||!!p.private);
+   const a=cell(cols[0]),b=cell(cols[1]),c=cell(cols[2]),d=cell(cols[3]);grid.append(a,b,c,d);
+   const name=p.label;
+   if(p.personId&&has(p.personId)&&typeof open==='function')a.append(button(name,()=>{if(has(p.personId))open(p.personId)},'fr-namebutton'));
+   else a.append(node('strong','fr-name',name));
+   let statusClass,statusText;
+   if(p.kind==='sent')[statusClass,statusText]=researchStatus(rows);
+   else if(p.kind==='profile'){statusClass='private';statusText='Личный профиль'}
+   else if(p.kind==='common'){statusClass='past';statusText='Общие записи'}
+   else if(p.kind==='past'){statusClass='past';statusText='Предыдущая передача'}
+   else{
+     statusClass=p.private?'private':networkUnknown?'unknown':'draft';
+     statusText=p.private?'Только в семье':networkUnknown?'Статус передачи неизвестен':rows.length?'Нет в последней передаче':'Не передано'
    }
+   if(p.kind!=='common')a.append(node('span','fr-stage '+statusClass,statusText));
+   if(p.kind==='sent'){
+     if(!has(p.personId))a.append(node('small','fr-personmeta','Карточка отсутствует в текущем древе'));
+   }else if(p.kind==='draft'&&p.private)a.append(node('small','fr-personmeta',p.lifeStatus==='living'?'Живой человек':'Статус жизни не уточнён'));
+   if(p.kind==='sent'){
+     const ul=node('ul','fr-filelist'),seen=new Set();
+     if(validFile(p.photo,true)){seen.add(p.photo.id);ul.append(sentFile(p.photo,'Портрет'))}
+     for(const f of items(p.documents))if(validFile(f,false)&&!seen.has(f.id)){seen.add(f.id);ul.append(sentFile(f))}
+     b.append(ul.childElementCount?ul:node('p','fr-placeholder','Карточка передана, файлов нет.'));
+   }else if(p.kind==='profile'||p.private)b.append(node('p','fr-placeholder','Только в семье'));
+   else if(p.kind==='past')b.append(node('p','fr-placeholder','Не в последней передаче.'));
+   else if(p.kind==='common')b.append(node('p','fr-placeholder','—'));
+   else b.append(node('p','fr-placeholder',networkUnknown?'Статус неизвестен.':'Не передано.'));
+   const actual=researchRows(rows),found=actual.filter(x=>x.status!=='question'),asked=actual.filter(x=>x.status==='question');
+   for(const e of found)c.append(itemCard(e,false));
+   if(!found.length)c.append(node('p','fr-placeholder',p.kind==='sent'?(networkUnknown?'Данные неизвестны.':statusClass==='no_match'?'Совпадений не найдено.':'Пока нет находок.'):'—'));
+   for(const e of asked)d.append(itemCard(e,true));
+   let prompt=null;
+   if(!asked.length&&(p.kind==='draft'||p.kind==='sent')&&draftMap.has(p.personId))prompt=hint(draftMap.get(p.personId));
+   if(!asked.length&&!prompt&&p.kind==='profile'&&p.personId==='p-author'&&!draft.length&&!submitted.size){
+      prompt=node('div','fr-hint');prompt.append(node('label','','Подсказка к анкете'),node('p','','Как в семье называли кого-нибудь из старших?'))
+   }
+   if(prompt)d.append(prompt);
+   else if(!asked.length)d.append(node('p','fr-placeholder',p.kind==='sent'?(networkUnknown?'Данные неизвестны.':'Нет вопросов.'):'—'));
+   grid.dataset.asked=String(asked.length>0);
+   grid.dataset.emptyFindings=String(!found.length);
+   grid.dataset.emptyQuestions=String(!asked.length&&!prompt);
+   return grid
  }
- // Keep old useful interview navigation in a separate collapsed panel, clearly not research.
- const local=node('details','fr-familyfacts');local.append(node('summary','','Семейные воспоминания и подсказки (не результаты поиска)'));
- const facts=node('div','fr-memories'),memo=[];
- const draftName=p=>short(archiveValue?.(p.id,'fullName')||p.names_as_recalled,90)||'Родственник №'+(draft.indexOf(p)+1);
- if(txt(data.narrative?.text)&&story)memo.push({label:'Семейный рассказ',text:txt(data.narrative.text),open:story});
- for(const p of draft){
-   const birth=p.life_status==='deceased'?[short(p.birth?.date_text,40),short(p.birth?.place_as_recalled,90)].filter(Boolean).join(' · '):'';
-   if(open||edit)memo.push({label:draftName(p),text:txt(p.story),birth,open:()=>open?open(p.id):edit(p.id,0)})
+ function skeletonRows(){
+   return [...draft.map(p=>({personId:p.id,label:nameFor(p),kind:'draft',private:p.life_status!=='deceased',lifeStatus:p.life_status})),...profileRows];
  }
- if(txt(data.materials)&&materials)memo.push({label:'Семейный архив',text:txt(data.materials),open:materials});
- if(memo.length){
-   const slide=node('article','fr-slide'),number=node('small','fr-muted'),r=node('div','fr-row');let pos=Math.max(0,memo.findIndex(m=>m.text));
-   const update=()=>{const m=memo[pos];slide.replaceChildren(node('b','fr-person',m.label));if(m.birth)slide.append(node('p','fr-when',m.birth));if(m.text)slide.append(node('p','fr-note',short(m.text,200)));number.textContent=(pos+1)+' / '+memo.length};
-   const a=node('div','fr-actions');a.append(button('Открыть запись',()=>memo[pos].open()));r.append(a);
-   if(memo.length>1){const p=node('div','fr-pager');const b=inc=>button(inc<0?'‹':'›',()=>{pos=(pos+inc+memo.length)%memo.length;update()},'fr-arrow');const prev=b(-1),next=b(1);prev.setAttribute('aria-label','Предыдущая запись');next.setAttribute('aria-label','Следующая запись');p.append(prev,number,next);r.append(p)}
-   update();facts.append(node('span','fr-muted','Со слов семьи'),slide,r)
- }else{
-   facts.append(node('p','fr-note','Подойдёт и короткое воспоминание. Точные даты можно добавить позже.'));
-   const a=node('div','fr-actions');if(story)a.append(button('Записать рассказ',story,'fr-main'));if(add)a.append(button('Добавить человека',add));facts.append(a)
+ function show(raw){
+   if(!Array.isArray(raw?.items))throw Error('invalid_report');
+   const people=items(raw.people).filter(p=>validPid(p.personId)&&!!txt(p.label));
+   submitted=new Map();for(const p of people)if(!submitted.has(p.personId))submitted.set(p.personId,{personId:p.personId,label:short(p.label,180),revision:Number.isSafeInteger(p.revision)&&p.revision>0?p.revision:0,savedAt:txt(p.savedAt),photo:p.photo,documents:p.documents,kind:'sent'});
+   // Stable report order for same-date items: backend does not imply chronology within a date.
+   const all=items(raw.items).filter(x=>own(stages,x.stage)||own(statuses,x.status)&&(txt(x.title)||txt(x.text))).sort((a,b)=>txt(b.date).localeCompare(txt(a.date)));
+   const grouped=new Map(),general=[];
+   for(const entry of all){
+     if(validPid(entry.personId)){if(!grouped.has(entry.personId))grouped.set(entry.personId,[]);grouped.get(entry.personId).push(entry)}
+     else general.push(entry); // Keep older profile-associated questions as common, without treating profiles as submitted.
+   }
+   const list=[...submitted.values(),...skeletonRows().filter(p=>!submitted.has(p.personId))];
+   let n=0;
+   for(const pid of grouped.keys())if(!list.some(p=>p.personId===pid))list.push({personId:pid,kind:'past',label:'Ранее переданная карточка '+(++n)});
+   if(general.length)list.push({kind:'common',label:'Общее по семье'});
+   const recordset=p=>p.kind==='common'?general:p.kind==='profile'?[]:grouped.get(p.personId)||[];
+   const order=p=>researchRows(recordset(p)).some(x=>x.status==='question')?0:p.kind==='sent'?1:p.kind==='past'||p.kind==='common'?2:p.kind==='draft'&&!p.private?3:p.kind==='draft'?4:5;
+   list.sort((a,b)=>order(a)-order(b));
+   networkUnknown=false;
+   table.replaceChildren(headings,...list.map(p=>row(p,recordset(p))));
+   const latest=[...submitted.values()].sort((a,b)=>(b.revision||0)-(a.revision||0)||b.savedAt.localeCompare(a.savedAt))[0];
+   stamp.textContent=[latest?'Последняя передача: '+[latest.revision?'версия №'+latest.revision:'',date(latest.savedAt),String(submitted.size)+' чел.'].filter(Boolean).join(' · ')+'.':'Нет переданных карточек умерших.',date(raw.savedAt)?'Результаты обновлены '+date(raw.savedAt):''].filter(Boolean).join(' ');
  }
- const hints=node('div','fr-stack');const linked=new Set(draft.flatMap(p=>items(p.relationships).map(r=>r.relative_to)));
- let qcount=0;
- for(const p of draft){
-   let q='',step=0;
-   if(!txt(p.names_as_recalled)){q='Как этого человека называли дома?';step=2}
-   else if(!items(p.relationships).some(r=>txt(r.wording)||(r.code&&r.code!=='unknown'&&r.code!=='other'))&&!linked.has(p.id)){q='Кому в семье приходится этот человек?';step=0}
-   else if(p.life_status==='deceased'&&!txt(p.birth?.place_as_recalled)){q='Что помните о месте рождения?';step=3}
-   else if(p.life_status==='deceased'&&!txt(p.birth?.date_text)){q='Помните хотя бы примерный год рождения?';step=3}
-   else if(!txt(p.story)){q='Какой случай из его жизни хочется сохранить?';step=p.life_status==='deceased'?4:3}
-   else if((!p.source||p.source==='unknown')&&!txt(p.source_note)){q='Что помните лично, а что знаете со слов родных?';step=5}
-   if(q&&edit){const row=node('div','fr-result');row.append(node('small','fr-muted',draftName(p)),node('p','',q));const a=node('div','fr-actions');a.append(button('Дополнить',()=>edit(p.id,step)));row.append(a);hints.append(row);if(++qcount===3)break}
- }
- local.append(facts);
- if(qcount)local.append(node('p','fr-muted','Подсказки для заполнения анкеты'),hints);
- board.append(local);
- root.replaceChildren(board);
- overview.replaceChildren(kpi('—','Передано карточек'),kpi('—','Вопросы'),kpi('—','На проверку'));
- current.append(node('p','fr-empty','Загружаем статусы и результаты…'));
+ // A fresh page already has a useful private matrix, even before the API resolves.
+ networkUnknown=true;table.append(...skeletonRows().map(p=>row(p,[])));
+ stamp.textContent='Загружаем передачу и результаты…';
  async function load(manual=false){
-   if(refresh.disabled)return;
-   refresh.disabled=true;refresh.textContent='Обновляем…';loaderror.hidden=true;
-   const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
+   if(refresh.disabled)return;refresh.disabled=true;refresh.textContent='Обновляем…';loaderror.hidden=true;
+   const ac=new AbortController(),timeout=setTimeout(()=>ac.abort(),12000);
    try{
-     const r=await fetch('./api/research',{cache:'no-store',credentials:'same-origin',signal:ac.signal});
-     if(!r.ok)throw Error('bad');
-     const result=await r.json();if(!root.contains(board))return;
-     show(result);loaded=true;
+     const r=await fetch('./api/research',{cache:'no-store',credentials:'same-origin',signal:ac.signal});if(!r.ok)throw Error('bad');
+     const report=await r.json();if(!root.contains(board))return;
+     show(report);loaded=true;
    }catch{
      if(!root.contains(board))return;
-     loaderror.hidden=false;loaderror.textContent=loaded?'Не удалось обновить. Ниже последняя загруженная версия.':'Не удалось загрузить результаты генеалога. Нажмите «Обновить».';
-     if(!loaded)current.replaceChildren(node('p','fr-empty','Статус исследования пока неизвестен.'));
-   }finally{clearTimeout(timer);refresh.disabled=false;refresh.textContent='Обновить'}
+     loaderror.hidden=false;loaderror.textContent=loaded?'Не удалось обновить. Ниже последняя загруженная версия.':'Не удалось загрузить передачу и результаты. Нажмите «Обновить».';
+     if(!loaded)stamp.textContent='Статус передачи пока неизвестен.';
+   }finally{clearTimeout(timeout);refresh.disabled=false;refresh.textContent='Обновить'}
  }
  return load()
 }
@@ -1228,7 +1276,7 @@ window.addEventListener("popstate",e=>{
  if(document.querySelector("dialog[open]")){visit();return;}
  leaveUntouched(visited[st.pos]);pos=st.pos;route={...visited[pos]};paint();
 });
-function go(name,extra={}){if(name==="tree"&&extra.pid&&isProfileHidden(extra.pid))showProfile(extra.pid,false);if(name==="tree"&&!extra.pid)extra={...extra,pid:perspective==="author"?AUTHOR:ANCHOR};if(!ready||locked&&name!=="storage")return;
+function go(name,extra={}){if(name==="export"){openSubmissionDialog();return;}if(name==="tree"&&extra.pid&&isProfileHidden(extra.pid))showProfile(extra.pid,false);if(name==="tree"&&!extra.pid)extra={...extra,pid:perspective==="author"?AUTHOR:ANCHOR};if(!ready||locked&&name!=="storage")return;
  if(name==="storage"&&route.name!=="storage")storageExit={...route};
  if(name===route.name&&!Object.keys(extra).length)return;
  leaveUntouched({name,...extra});route={name,...extra};visit();paint();
@@ -1276,7 +1324,7 @@ function removePerson(x){requestDeletePerson(x);}
 function addEvent(x){if(x.events.length>=MAX_EVENTS){toast("Достигнут предел событий.");return;}const e=makeEvent();x.events.push(e);freshCard={pid:x.id,eid:e.id,base:JSON.stringify(e)};touch();go("event",{pid:x.id,eid:e.id,i:0});}
 function addRelation(x){if(locked||!ready||!perspective)return;if(x.relationships.length>=MAX_REL){toast("Достигнут предел связей.");return;}const r=makeRel();x.relationships.push(r);touch();go("relation",{pid:x.id,rid:r.id});}
 function render(){if(!ready){displayLoading();return;}app.replaceChildren();privacyEl.textContent=localOn?"Черновик в браузере":"Только у вас";
- switch(route.name){case "welcome":cloudWelcome();break;case "narrative":narrative();break;case "hub":hub();break;case "wizard":wizard();break;case "person":personPage();break;case "relation":relationPage();break;case "event":eventPage();break;case "materials":materials();break;case "export":exportPage();break;case "storage":storagePage();break;case "findings":findingsPage();break;default:go("hub");return;}familyNavbar();
+ switch(route.name){case "welcome":cloudWelcome();break;case "narrative":narrative();break;case "hub":hub();break;case "wizard":wizard();break;case "person":personPage();break;case "relation":relationPage();break;case "event":eventPage();break;case "materials":materials();break;case "export":route={name:"hub"};hub();openSubmissionDialog();break;case "storage":storagePage();break;case "findings":findingsPage();break;default:go("hub");return;}familyNavbar();
 }
 function welcome(){
  const intro=el("div",{class:"intro"});
@@ -1305,7 +1353,7 @@ function narrative(){heading("Что вспоминается в первую о
 }
 function numberTitle(x){return personIsAuthor(x)?personTitle(x):(data.people.indexOf(x)+1)+" · "+personTitle(x);}
 function hub(){
- put(el("div",{class:"hub-head"},[el("h1",{text:"Родственники · "+(data.people.length+1)}),el("div",{class:"hub-actions"},[button("Добавить родственника",()=>addPerson()),primary("Передать генеалогу",()=>go("export"))])]));const undoDeleted=removalAction();if(undoDeleted)put(undoDeleted);
+ put(el("div",{class:"hub-head"},[el("h1",{text:"Родственники · "+(data.people.length+1)}),el("div",{class:"hub-actions"},[button("Добавить родственника",()=>addPerson()),primary("Передать генеалогу",openSubmissionDialog)])]));const undoDeleted=removalAction();if(undoDeleted)put(undoDeleted);
  if(true){
   const cards=el("div",{class:"cards hub-list"}),status=p("","small");
   function show(q=""){
@@ -1776,7 +1824,7 @@ file.addEventListener("change",async()=>{const f=file.files&&file.files[0];file.
       p("Перетаскивание карточек не меняет родство. Раскладка хранится только в открытой вкладке до импорта или сброса. Кнопка «Выровнять» расставит карточки заново."),
       p("Пунктир означает, что родство не уточнено или есть сомнения. Даже сплошная линия обозначает воспоминание, не архивное подтверждение."));
     put(header,div("kg-grid",stage,side),how);
-    if(typeof familyNavbar!=="function")put(div("bottom",button("Все родственники",()=>go("hub")),button("Сохранить ответы",()=>go("export"))));
+    if(typeof familyNavbar!=="function")put(div("bottom",button("Все родственники",()=>go("hub")),button("Передать генеалогу",openSubmissionDialog)));
     function pick(id,move=false){
       if(!coords.has(id))return;
       if(pending!==null&&id!==pending){
@@ -2123,7 +2171,7 @@ function authorTag(){
 }
 function storySourceHint(){return "Отметьте, что помните лично или слышали от других.";}
 function findingsPage(){
- if(window.FamilyResearch?.render)window.FamilyResearch.render({root:app,data,edit:(pid,step=0)=>go("wizard",{pid,i:step}),add:()=>addPerson(),story:()=>go("narrative"),tree:()=>go("tree"),detail:pid=>go("person",{pid}),materials:()=>go("materials"),exportPage:()=>go("export"),relationLabel:r=>relationLabel(r),perspective,profiles,nameOf:pid=>nameOf(pid),submitted:lastSubmitted,lastSubmitted,reviewSuggestion:archiveProposal,onProposal:archiveProposal,openCard:pid=>go("person",{pid}),hasPerson:archiveCurrent,isAccepted:archiveProposalAccepted,archiveValue:archiveEffective});
+ if(window.FamilyResearch?.render)window.FamilyResearch.render({root:app,data,edit:(pid,step=0)=>go("wizard",{pid,i:step}),add:()=>addPerson(),story:()=>go("narrative"),tree:()=>go("tree"),detail:pid=>go("person",{pid}),materials:()=>go("materials"),exportPage:openSubmissionDialog,relationLabel:r=>relationLabel(r),perspective,profiles,nameOf:pid=>nameOf(pid),submitted:lastSubmitted,lastSubmitted,reviewSuggestion:archiveProposal,onProposal:archiveProposal,openCard:pid=>go("person",{pid}),hasPerson:archiveCurrent,isAccepted:archiveProposalAccepted,archiveValue:archiveEffective});
  else heading("Исследование","Здесь будут находки и вопросы генеалога.");
 }
 function hasInterview(){
@@ -2538,13 +2586,16 @@ function parseHead(x){
  try{return {...x,data:checkedData(x.data)};}catch(e){unsafeRaw=x;throw e;}
 }
 function updateChrome(){
- const text={loading:"Загрузка…",saved:"Сохранено",queued:"Сохраняю…",saving:"Сохраняю…",offline:"Нет связи",conflict:"Разные версии",error:"Не сохранено",update:"Новые ответы",restoring:"Восстанавливаю…",restorewait:"Нужно завершить",unsupported:"Нужна новая форма"}[phase]||"Проверка";
+ const text=pending?.submit?(busy?"Передаём…":"Ждём подтверждения"):{loading:"Загрузка…",saved:"Сохранено",queued:"Сохраняю…",saving:"Сохраняю…",offline:"Нет связи",conflict:"Разные версии",error:"Не сохранено",update:"Новые ответы",restoring:"Восстанавливаю…",restorewait:"Нужно завершить",unsupported:"Нужна новая форма"}[phase]||"Проверка";
  privacyEl.classList.toggle("on",phase==="saved");privacyEl.dataset.sync=phase;privacyEl.textContent=text;privacyEl.title=text+" · открыть сведения";
  privacyEl.disabled=!ready&&phase==="loading";
  privacyEl.setAttribute("aria-label",text+". Состояние сохранения");
  foot.textContent=ready?(dirty?"Ответы на этом экране ещё не сохранены на сервере.":"Ответы доступны только участникам этого закрытого семейного проекта."):"Не вносите ответы, пока не завершена загрузка.";
  const banner=document.getElementById("sync-banner");banner.replaceChildren();banner.hidden=true;
- if(["offline","error","conflict","update","restorewait"].includes(phase)&&ready){
+ if(pending?.submit&&ready){
+  banner.hidden=false;banner.dataset.state=busy?"update":"offline";
+  banner.append(p(busy?"Передаём версию генеалогу.":"Передача подтверждена вами, ждём ответ сервера. Повторим без создания дубля."),button("Подробнее",openSubmissionDialog));
+ }else if(["offline","error","conflict","update","restorewait"].includes(phase)&&ready){
   banner.hidden=false;banner.dataset.state=phase;
   const txt=phase==="conflict"?"Анкету изменили на другом устройстве. Ваши правки не затёрты.":phase==="update"?"На другом устройстве уже внесены новые ответы.":phase==="restorewait"?"Нужно завершить восстановление, чтобы продолжить заполнение.":phase==="offline"?"Ваши изменения пока только здесь. Попробуем сохранить после восстановления связи.":fault||"Не удалось сохранить. Откройте сведения.";
   banner.append(p(txt),button(phase==="update"?"Посмотреть":phase==="offline"?"Повторить":"Подробнее",()=>{if(phase==="offline"&&dirty){retry();}else go("storage");}));
@@ -2587,10 +2638,10 @@ function retry(){if(locked&&pending?.type==="restore"){sync(true);return;}if(!re
 async function sync(manual=false){
  clearTimeout(saveTimer);if(!ready||!perspective||busy||phase==="conflict"||(!dirty&&!pending))return;
  if(phase==="error"&&!manual)return;
- busy=true;
+ busy=true;let submittedAttempt=false,submittedDone=false;
  try{
   if(!pending)pending=prepareWrite(manual&&nextKind==="auto"?"manual":nextKind);
-  const op=pending;
+  const op=pending;submittedAttempt=!!op.submit;
   setPhase(op.type==="restore"?"restoring":"saving");
   const res=await api(op.type==="restore"?"/restore":"/state",{body:op.body});
   if(!VALID_META(res)||res.revision<1)throw Error("Сервер не подтвердил сохранение.");
@@ -2600,7 +2651,7 @@ async function sync(manual=false){
    applyHead(head);route={name:"hub"};visit(true);render();toast("Предыдущие ответы восстановлены как новая версия.");
   }else{
    revision=res.revision;savedAt=res.savedAt||now();pending=null;newHead=null;delay=2500;locked=false;
-   if(op.submit){keepRevision({...res,kind:"submitted"});toast("Версия передана для исследования.");}
+   if(op.submit){submittedDone=true;closeSubmissionDialog();keepRevision({...res,kind:"submitted"});toast("Версия передана генеалогу.");}
    if(changeNo===op.generation){dirty=false;conflictDownloaded=false;nextKind="auto";clearRecovery();setPhase("saved");}
    else {setPhase("queued");keepRecovery();scheduleSave(0);}
   }
@@ -2610,18 +2661,19 @@ async function sync(manual=false){
    if(dirty){setPhase("conflict");keepRecovery();refreshConflict();}
    else{
     // Restore was rejected, or succeeded but newer revisions were made. All remote versions remain in the archive.
-    setPhase("update");toast("Ответы изменились на другом устройстве. Восстановление необходимо выбрать заново.");poll(true);
+    setPhase("update");toast(submittedAttempt?"Версия не подтверждена. Проверьте актуальные ответы перед повторной передачей.":"Ответы изменились на другом устройстве. Восстановление необходимо выбрать заново.");poll(true);
    }
   }else if(e.code===401||e.code===403||e.code===413||e.code===422||e.code===400||e.code===404){
    const restore=pending?.type==="restore";pending=null;locked=false;
    setPhase("error",e.code===401||e.code===403?"Доступ не подтверждён. Повторно откройте сайт в своём аккаунте.":e.code===413?"Файл слишком большой. Скачайте свои ответы.":e.code===422?"Сервер не принял формат. Скачайте свои ответы и обновите форму.":"Сервер отклонил запрос. Скачайте копию, если есть новые ответы.");
    if(restore&&route.name==="storage")render();
+   if(submittedAttempt)toast("Передача не подтверждена. Проверьте сохранение в разделе «Сохранение и история».");
    keepRecovery();
   }else{
    setPhase(pending?.type==="restore"?"restorewait":"offline",e.message);
    keepRecovery();scheduleSave(delay);delay=Math.min(delay*2,30000);
   }
- }finally{busy=false;updateChrome();if(route.name==="storage"&&!document.querySelector("dialog[open]"))render();}
+ }finally{busy=false;updateChrome();if(submittedDone&&route.name==="findings")render();else if(route.name==="storage"&&!document.querySelector("dialog[open]"))render();}
 }
 async function refreshConflict(){
  try{
@@ -2757,25 +2809,84 @@ function keepRevision(h){
  if(h&&h.kind==="submitted"&&(!lastSubmitted||h.revision>=lastSubmitted.revision))lastSubmitted=h;
  refreshSubmission();
 }
-function refreshSubmission(){
- const holder=document.getElementById("submission");if(!holder)return;holder.replaceChildren();
- if(!ready||!hasData())return;
- holder.append(el("h2",{text:"Готово для исследования?"}),p("После подтверждения генеалог получит эту версию. Следующие правки останутся у семьи до новой передачи."));
- const send=primary("Передать генеалогу",submitAnswers);
- send.disabled=!!(locked||dirty||pending||busy||phase!=="saved");
- holder.append(send);
- if(dirty)holder.append(p("Дождитесь сохранения изменений.","small"));if(pending?.submit&&!busy)holder.append(button("Повторить передачу",retry));
- if(lastSubmitted)holder.append(p("Последняя переданная версия: "+revisionName(lastSubmitted)+". Новые изменения её не отменяют.","small"));
- if(pending?.submit)holder.append(p("Передача ещё не подтверждена.","small"));
-}
-async function submitAnswers(){
- if(locked||dirty||pending||busy||phase!=="saved"||!hasData())return;
- const at=revision,generation=changeNo,role=perspective;
- decision("Передать для исследования?","Генеалог получит отдельный снимок для разбора. Архивные материалы живых и людей с неизвестным статусом останутся только у семьи.","Да, передать",()=>{
-  if(revision!==at||changeNo!==generation||perspective!==role||locked||dirty||pending||busy||phase!=="saved"){toast("Ответы изменились. Проверьте их ещё раз.");return;}
-  try{pending={...prepareWrite("submitted"),submit:true};locked=true;sync(true);}catch(e){toast("Не удалось подготовить версию: "+e.message);}
+let submissionDialog=null;
+function submissionScope(){
+ const deceased=data.people.filter(x=>isDeceased(x.id));
+ const files=new Set(),photos=new Set(),documents=new Set();
+ for(const x of deceased){const a=archiveRecord(x.id);if(a?.photo){files.add(a.photo.id);photos.add(a.photo.id);}for(const f of a?.documents||[]){files.add(f.id);documents.add(f.id);}}
+ const meaningful=archiveMeaningful;
+ const hasStory=meaningful(data.narrative.text)||meaningful(data.narrative.source_note)||meaningful(data.materials);
+ const hasOther=data.people.some(x=>{
+  if(meaningful(x.story)||meaningful(x.source_note))return true;
+  if(personIsAuthor(x))return x.relationships.some(r=>!anchorRel(r)&&(r.code!=="unknown"&&r.code!=="other"||meaningful(r.wording)));
+  return meaningful(x.names_as_recalled)||x.relationships.some(r=>r.code!=="unknown"&&r.code!=="other"||meaningful(r.wording));
  });
+ return {eligible:deceased.length>0||hasStory||hasOther,people:deceased.length,files:files.size,photos:photos.size,documents:documents.size};
 }
+function closeSubmissionDialog(){
+ const dlg=submissionDialog;submissionDialog=null;
+ if(!dlg)return;try{if(dlg.open&&dlg.close)dlg.close();}catch{}dlg.remove();
+}
+function canSubmitVersion(scope=submissionScope()){
+ return ready&&scope.eligible&&!locked&&!dirty&&!pending&&!busy&&phase==="saved";
+}
+function refreshSubmission(){
+ const dlg=submissionDialog;if(!dlg||!dlg.isConnected)return;
+ const scope=submissionScope(),inFlight=!!pending?.submit;
+ const key=[revision,changeNo,perspective,ready,dirty,phase,locked,busy,pending?.submit,scope.eligible,scope.people,scope.files,lastSubmitted?.revision].join(":");
+ if(dlg.dataset.state===key)return;dlg.dataset.state=key;
+ dlg.replaceChildren();
+ dlg.append(el("h2",{id:"submit-title",text:inFlight?"Передача версии":"Передать генеалогу?"}));
+ if(!scope.eligible&&!inFlight){
+  dlg.append(p("Пока нечего передавать. Добавьте родственника или семейный рассказ."));
+  if(lastSubmitted)dlg.append(p("Последняя передача: "+revisionName(lastSubmitted)+".","small"));
+  dlg.append(button("Закрыть",closeSubmissionDialog));return;
+ }
+ dlg.append(p("Генеалог получит семейный рассказ, сведения о людях и связи из всей версии. Архивные поля и файлы передадим только для умерших."));
+ dlg.append(p("Карточек умерших: "+scope.people+" · Файлов: "+scope.files,"submit-summary"));
+ if(!scope.people)dlg.append(p("Карточек умерших пока нет — в матрице не появятся новые люди.","small"));
+ if(lastSubmitted)dlg.append(p("Последняя передача: "+revisionName(lastSubmitted)+".","small"));
+ const actions=el("div",{class:"submit-actions"});
+ if(inFlight){
+  dlg.append(note("Передача уже подтверждена вами. "+(busy?"Ждём ответ сервера.":"Результат пока не подтверждён. Проверим повторно без дублирования версии."),!busy));
+  actions.append(button("Закрыть",closeSubmissionDialog));
+  const again=primary("Повторить проверку",()=>{sync(true);refreshSubmission();});again.disabled=busy;actions.append(again);
+ }else{
+  const can=canSubmitVersion(scope);
+  let reason="";
+  if(!ready)reason="Дождитесь загрузки древа.";
+  else if(phase==="conflict"||phase==="update")reason="Откройте актуальную версию в разделе «Сохранение и история» и затем вернитесь к передаче.";
+  else if(locked)reason="Сначала завершите текущую операцию.";
+  else if(dirty||busy||pending)reason="Сначала дождитесь сохранения ответов. Ничего не передаётся автоматически.";
+  else if(phase!=="saved")reason="Сохранение не подтверждено. Проверьте его перед передачей.";
+  if(reason)dlg.append(note(reason,phase==="conflict"||phase==="error"||phase==="offline"));
+  if(scope.eligible&&!locked&&!busy&&(phase==="error"||phase==="offline"||dirty&&!pending)){
+   dlg.append(button(dirty||pending?"Повторить сохранение":"Проверить сохранение",()=>{if(dirty||pending)sync(true);else poll(true);}));
+  }
+  actions.append(button("Отмена",closeSubmissionDialog));
+  const at=revision,generation=changeNo,role=perspective;
+  const send=primary("Передать версию",()=>{
+    if(revision!==at||changeNo!==generation||perspective!==role||!canSubmitVersion()){
+      dlg.dataset.state="";refreshSubmission();toast("Ответы изменились. Проверьте сведения ещё раз.");return;
+    }
+    try{
+      pending={...prepareWrite("submitted"),submit:true};locked=true;
+      closeSubmissionDialog();sync(true);
+    }catch(e){toast("Не удалось подготовить версию: "+e.message);}
+  });send.disabled=!can;actions.append(send);
+ }
+ dlg.append(actions);
+}
+function openSubmissionDialog(){
+ if(submissionDialog?.isConnected)return true;
+ const dlg=el("dialog",{class:"kg-dialog submit-dialog","aria-labelledby":"submit-title"});
+ submissionDialog=dlg;
+ dlg.addEventListener("close",()=>{if(submissionDialog===dlg)submissionDialog=null;dlg.remove();});
+ document.body.append(dlg);refreshSubmission();
+ if(dlg.showModal)dlg.showModal();else dlg.setAttribute("open","");
+ dlg.querySelector(".submit-actions button")?.focus();return true;
+}
+function submitAnswers(){return openSubmissionDialog();}
 function copyArchiveReview(){
  const value=textExport();
  if(navigator.clipboard?.writeText){navigator.clipboard.writeText(value).then(()=>toast("Текст скопирован."),()=>copyArchiveFallback(value));}
@@ -2784,39 +2895,19 @@ function copyArchiveReview(){
 function copyArchiveFallback(value){
  const area=el("textarea",{value,readOnly:true});area.style.position="fixed";area.style.left="-10000px";document.body.append(area);
  area.select();let ok=false;try{ok=document.execCommand("copy");}catch{}area.remove();
- if(ok)toast("Текст скопирован.");
- else{const pre=document.getElementById("research-copy-preview");if(pre){pre.closest("details").open=true;const r=document.createRange();r.selectNodeContents(pre);window.getSelection()?.removeAllRanges();window.getSelection()?.addRange(r);}toast("Выделите и скопируйте текст вручную.");}
+ if(ok){toast("Текст скопирован.");return;}
+ const dlg=el("dialog",{class:"kg-dialog","aria-labelledby":"copy-title"});
+ const text=el("textarea",{class:"readonlyText",value,readOnly:true,"aria-label":"Текст для генеалога"});
+ const close=()=>{try{dlg.close();}catch{}dlg.remove();};
+ dlg.append(el("h2",{id:"copy-title",text:"Текст для копирования"}),p("Выделите и скопируйте текст вручную.","small"),text,button("Закрыть",close));
+ dlg.addEventListener("close",()=>dlg.remove());document.body.append(dlg);
+ if(dlg.showModal)dlg.showModal();else dlg.setAttribute("open","");
+ text.focus();text.select();
 }
-function archiveTransferPage(){
- heading("Передача генеалогу","Здесь ничего заполнять не нужно. Сведения автоматически берутся из карточек. Дополняйте или исправляйте их в разделе «Люди».");
- const deceased=data.people.filter(x=>isDeceased(x.id)),totalFileCount=deceased.reduce((n,x)=>{const a=archiveRecord(x.id);return n+(a?.photo?1:0)+(a?.documents.length||0);},0);
- put(el("div",{class:"transfer-stats"},[el("div",{class:"transfer-stat"},[el("strong",{text:String(deceased.length)}),p("Карточек умерших")]),el("div",{class:"transfer-stat"},[el("strong",{text:String(totalFileCount)}),p("Файлов для разбора")])]));
- put(note("Генеалог увидит семейный рассказ и связи. Дополнительные поля и файлы передаются только для умерших. Проверьте, нет ли в тексте личных данных живых людей."));
- const review=el("section",{class:"transfer-review"});review.append(el("h2",{text:"Что передаётся"}));
- if(!deceased.length)review.append(p("Пока нет карточек умерших родственников. Общий семейный рассказ и безопасные сведения о связях могут помочь на первом этапе.","muted"));
- if(data.narrative.text.trim())review.append(details("Семейный рассказ",p(data.narrative.text),data.narrative.source_note?p("Откуда известно: "+data.narrative.source_note,"small"):null));
- for(const x of deceased){
-  const score=personCompleteness(x,x.id),a=archiveRecord(x.id),card=el("details",{class:"transfer-person"});
-  card.append(el("summary",{text:personTitle(x)+" · "+score.summary}));
-  const rows=el("dl",{class:"transfer-fields"});
-  for(const key of Object.keys(ARCHIVE_LABELS)){
-   const value=archiveEffective(x.id,key);if(!archiveMeaningful(value))continue;
-   rows.append(el("dt",{text:ARCHIVE_LABELS[key]}),el("dd",{text:value}));
-   const legacy=archiveLegacy(x.id,key);
-   if(legacy&&legacy!==value&&own(a?.fields||{},key))rows.append(el("dt",{text:"Из первоначального рассказа"}),el("dd",{text:legacy}));
-  }
-  card.append(rows);
-  if(a?.photo||a?.documents.length){card.append(el("h3",{text:"Вложения"}));const ul=el("ul");if(a.photo)ul.append(el("li",{text:"Фото: "+a.photo.name}));for(const f of a.documents)ul.append(el("li",{text:f.name}));card.append(ul);}
-  card.append(button("Открыть карточку",()=>go("person",{pid:x.id})));
-  review.append(card);
- }
- const full=el("details",{class:"transfer-full"}),pre=el("pre",{id:"research-copy-preview",class:"transfer-preview",text:textExport()});full.append(el("summary",{text:"Полный текст для исследования"}),pre);review.append(full);put(review);
- put(el("section",{id:"submission",class:"share-card"}));refreshSubmission();
- put(section(button("Скачать JSON — семейная копия",saveJson),p("JSON содержит ссылки на файлы внутри закрытого древа, а не сами файлы.","small"),button("Скопировать текст для генеалога",copyArchiveReview),button("Скачать текст для генеалога",()=>download(textExport(),"text/plain;charset=utf-8","txt")),button("Вернуться к карточкам",()=>go("hub"),"quiet")));
-}
+// Legacy route and callback both open the same confirmation in-place.
+function exportPage(){openSubmissionDialog();}
 
 
-function exportPage(){archiveTransferPage();}
 function cloudWelcome(){
  const intro=el("div",{class:"intro"});
  intro.append(document.getElementById("welcome-art").content.cloneNode(true),el("h1",{text:"История семьи",tabIndex:-1}),p("Начните с того, кого помните лучше всего. Хватит даже одного имени. К деталям можно вернуться позже."));
@@ -2920,7 +3011,7 @@ function storagePage(){
  }else if(newHead&&phase==="update"){
   put(note("На другом устройстве сохранены новые ответы."),section(button("Посмотреть "+revisionName(newHead),()=>showSnapshot(newHead,false)),primary("Открыть актуальные ответы",()=>acceptLatest(newHead))));
  }
- if(hasData())put(section(button("Скачать текущие ответы в JSON",saveJson),button("Передать генеалогу",()=>go("export"))));
+ if(hasData())put(section(button("Скачать текущие ответы в JSON",saveJson),p("JSON содержит ссылки на файлы, а не сами файлы.","small"),button("Скопировать текст для генеалога",copyArchiveReview),button("Скачать текст для генеалога",()=>download(textExport(),"text/plain;charset=utf-8","txt")),button("Передать генеалогу",openSubmissionDialog)));
  if(!locked)put(section(button("Открыть ответы из файла JSON",()=>file.click())));
  put(localRecoveryPanel());
  const codeLink=el("a",{href:"./change-code",text:"Сменить код",class:"filebutton"});guardCodeLink(codeLink);
